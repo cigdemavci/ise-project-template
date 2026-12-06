@@ -5,6 +5,14 @@ Validates:
   - Required trailer fields on agent commits (`Agent-Harness`, `Model-ID`, `Context-Ref`, `Spec-Ref`, `Verification`)
   - Cross-family critic check (`D4`): producer model family != critic model family
   - Optional cryptographic signature verification (`--require-signed`, e.g. Sigstore gitsign / GPG / SSH)
+
+SPEC-001 K8 (switches start OFF in the workflow; the lab lead turns them on):
+  - `--require-provenance`: every commit must carry a valid `Provenance:` trailer
+    (human-authored included), so leaving the trailer out is no longer an escape hatch.
+  - Always on: `Provenance: human-authored` together with an AI `Co-Authored-By:` line
+    is a contradiction ([KÖKEN ÇELİŞKİSİ]).
+  - `--verify-signatures-via-api`: signature status read from the GitHub API
+    (`commit.verification.verified`), so CI needs no GPG/SSH keyring.
 """
 from __future__ import annotations
 
@@ -51,6 +59,12 @@ def detect_model_family(identifier: str) -> str:
     return low or "unknown"
 
 
+VALID_PROVENANCE = ("ai-generated", "ai-assisted", "human-authored")
+AI_COAUTHOR_RE = re.compile(
+    r"(?im)^Co-Authored-By:.*\b(claude|anthropic|copilot|codex|openai|chatgpt|gemini|antigravity|cursor|devin)\b"
+)
+
+
 def parse_trailers(commit_msg: str) -> Dict[str, str]:
     trailers: Dict[str, str] = {}
     for line in commit_msg.splitlines():
@@ -71,12 +85,22 @@ def validate_commit_provenance(
     sig_status: str = "N",
     require_signed: bool = False,
     require_cross_family: bool = False,
+    require_provenance: bool = False,
 ) -> List[str]:
     trailers = parse_trailers(commit_msg)
     provenance = trailers.get("Provenance", "").lower()
     is_agent = provenance in ("ai-generated", "ai-assisted") or "Agent-Harness" in trailers or "Model-ID" in trailers
 
     violations: List[str] = []
+    if require_provenance and provenance not in VALID_PROVENANCE:
+        violations.append(
+            f"[KÖKEN ZORUNLU] {sha[:8]}: geçerli 'Provenance:' trailer'ı yok "
+            f"({' | '.join(VALID_PROVENANCE)}); bkz. .githooks/prepare-commit-msg ve ISE_PROVENANCE."
+        )
+    if provenance == "human-authored" and AI_COAUTHOR_RE.search(commit_msg):
+        violations.append(
+            f"[KÖKEN ÇELİŞKİSİ] {sha[:8]}: 'Provenance: human-authored' yazıyor ama Co-Authored-By satırı bir AI aracını gösteriyor."
+        )
     if not is_agent:
         return violations
 
@@ -108,6 +132,43 @@ def validate_commit_provenance(
         )
 
     return violations
+
+
+def check_signatures_via_api(shas: Sequence[str], fetch_verified) -> List[str]:
+    """`fetch_verified(sha) -> bool` returns GitHub's commit.verification.verified."""
+    violations: List[str] = []
+    for sha in shas:
+        try:
+            ok = bool(fetch_verified(sha))
+        except Exception as exc:  # noqa: BLE001 - unknown status must not pass
+            violations.append(f"[İMZA DURUMU OKUNAMADI] {sha[:8]}: {exc}")
+            continue
+        if not ok:
+            violations.append(
+                f"[İMZASIZ KÖKEN] {sha[:8]}: GitHub bu commit'in imzasını doğrulamadı; "
+                "imzasız beyan kanıt sayılmaz (Bölüm 6)."
+            )
+    return violations
+
+
+def github_api_verified(sha: str, repo: str | None = None, token: str | None = None) -> bool:
+    import json
+    import os
+    import urllib.request
+
+    repo = repo or os.environ["GITHUB_REPOSITORY"]
+    token = token or os.environ["GITHUB_TOKEN"]
+    req = urllib.request.Request(
+        f"https://api.github.com/repos/{repo}/commits/{sha}",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "ise-provenance-gate",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return bool(((data.get("commit") or {}).get("verification") or {}).get("verified"))
 
 
 def fetch_commits(base: str, head: str, cwd: str | None = None) -> List[Tuple[str, str, str]]:
@@ -147,6 +208,12 @@ def main() -> int:
     parser.add_argument("--head", required=True)
     parser.add_argument("--require-signed", action="store_true")
     parser.add_argument("--require-cross-family", action="store_true")
+    parser.add_argument("--require-provenance", action="store_true", help="Every commit needs a valid Provenance trailer.")
+    parser.add_argument(
+        "--verify-signatures-via-api",
+        action="store_true",
+        help="Check commit.verification.verified via the GitHub API (needs GITHUB_TOKEN, GITHUB_REPOSITORY).",
+    )
     parser.add_argument("--pr-body-env", default="PR_BODY")
     parser.add_argument("--cwd", default=None)
     args = parser.parse_args()
@@ -164,8 +231,11 @@ def main() -> int:
                 sig_status=sig,
                 require_signed=args.require_signed,
                 require_cross_family=args.require_cross_family,
+                require_provenance=args.require_provenance,
             )
         )
+    if args.verify_signatures_via_api:
+        all_violations.extend(check_signatures_via_api([sha for sha, _, _ in commits], github_api_verified))
 
     import os
     pr_body = os.environ.get(args.pr_body_env, "")

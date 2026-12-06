@@ -117,6 +117,17 @@ jobs:
             FAILED=1
           fi
 
+          # 3b) Isolated locked-test run with BASE versions (D1 · SPEC-001 K1)
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## İzole Kilitli Test Koşusu (D1 · base sürümleri, tests/unit hariç)" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "$CP_SCRIPTS/run_locked_tests_isolated.py" ]; then
+            if ! python3 "$CP_SCRIPTS/run_locked_tests_isolated.py" --base "$BASE_SHA" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+              FAILED=1
+            fi
+          else
+            echo "Atlandı: kontrol düzlemi sürümünde run_locked_tests_isolated.py yok." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
           # 4) Dependency allowlist & anti-slopsquatting
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "## Bağımlılık İzin Listesi & Anti-Slopsquatting" >> "$GITHUB_STEP_SUMMARY"
