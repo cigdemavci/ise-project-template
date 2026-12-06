@@ -77,6 +77,58 @@ class TestCommitOrderD3(unittest.TestCase):
         history = get_commit_file_history("main", "HEAD", cwd=tmp)
         self.assertTrue(evaluate_commit_order(history)["ok"])
 
+    def test_backdated_test_commit_cannot_bypass_d3_topo_order(self) -> None:
+        tmp = tempfile.mkdtemp(prefix="ise-d3-backdate-")
+        self.addCleanup(lambda: shutil.rmtree(tmp, ignore_errors=True))
+        subprocess.run(["git", "init", "-b", "main"], cwd=tmp, check=True, capture_output=True)
+        with open(os.path.join(tmp, "README.md"), "w", encoding="utf-8") as f:
+            f.write("# init\n")
+        subprocess.run(["git", "add", "."], cwd=tmp, check=True, capture_output=True)
+        subprocess.run(
+            ["git", "-c", "user.name=T", "-c", "user.email=t@local", "commit", "-m", "init"],
+            cwd=tmp,
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(["git", "checkout", "-b", "forged-date"], cwd=tmp, check=True, capture_output=True)
+        os.makedirs(os.path.join(tmp, "src", "auth"), exist_ok=True)
+        os.makedirs(os.path.join(tmp, "tests", "negative"), exist_ok=True)
+
+        # Commit 1 (parent): src/ code committed with newer date
+        with open(os.path.join(tmp, "src", "auth", "login.py"), "w", encoding="utf-8") as f:
+            f.write("def login(): return True\n")
+        subprocess.run(["git", "add", "."], cwd=tmp, check=True, capture_output=True)
+        env_new = os.environ.copy()
+        env_new["GIT_AUTHOR_DATE"] = "2026-12-06T12:00:00Z"
+        env_new["GIT_COMMITTER_DATE"] = "2026-12-06T12:00:00Z"
+        subprocess.run(
+            ["git", "-c", "user.name=T", "-c", "user.email=t@local", "commit", "-m", "src first"],
+            cwd=tmp,
+            check=True,
+            capture_output=True,
+            env=env_new,
+        )
+
+        # Commit 2 (child): tests/ committed AFTER src/ but backdated earlier!
+        with open(os.path.join(tmp, "tests", "negative", "test_auth.py"), "w", encoding="utf-8") as f:
+            f.write("assert True\n")
+        subprocess.run(["git", "add", "."], cwd=tmp, check=True, capture_output=True)
+        env_old = os.environ.copy()
+        env_old["GIT_AUTHOR_DATE"] = "2026-12-05T08:00:00Z"
+        env_old["GIT_COMMITTER_DATE"] = "2026-12-05T08:00:00Z"
+        subprocess.run(
+            ["git", "-c", "user.name=T", "-c", "user.email=t@local", "commit", "-m", "backdated tests"],
+            cwd=tmp,
+            check=True,
+            capture_output=True,
+            env=env_old,
+        )
+
+        history = get_commit_file_history("main", "HEAD", cwd=tmp)
+        res = evaluate_commit_order(history)
+        self.assertFalse(res["ok"])
+        self.assertTrue(any("ÖNCE" in v for v in res["violations"]))
+
 
 class TestDependencyGate(unittest.TestCase):
     def test_detects_hallucinated_slopsquat_package_in_requirements(self) -> None:

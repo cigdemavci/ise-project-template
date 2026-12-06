@@ -34,11 +34,16 @@ def is_src_file(path: str) -> bool:
 
 
 def get_commit_file_history(base: str, head: str, cwd: str | None = None) -> List[Tuple[str, List[str]]]:
-    """Return chronological (oldest-first) list of (commit_sha, [changed_files])."""
+    """Return topological (ancestor-first) list of (commit_sha, [changed_files]).
+
+    Uses `--topo-order --reverse` so forged commit timestamps cannot reorder
+    parent/child commits to bypass Defeater D3.
+    """
     out = subprocess.check_output(
         [
             "git",
             "log",
+            "--topo-order",
             "--reverse",
             "--no-renames",
             "--name-only",
