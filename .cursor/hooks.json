@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [
+      {
+        "command": ".cursor/hooks/guard-cursor.sh",
+        "matcher": "curl|wget|nc|sed|perl|python"
+      }
+    ],
+    "beforeReadFile": [
+      {
+        "command": ".cursor/hooks/guard-cursor.sh"
+      }
+    ]
+  }
+}

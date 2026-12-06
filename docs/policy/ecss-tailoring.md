@@ -49,10 +49,10 @@ Beyan edilmemiş bir yol varsayılan olarak **Kat. B** kabul edilir.
 - Ortak çekirdek yollarına dokunan her PR → otomatik **Yüksek Risk** (bu yollar projede `scripts/classify_risk.py` korumalı önek listesine eklenmelidir).
 - Uyarlama katmanından çekirdeğe doğrudan (servis arayüzünü atlayan) erişim → mimari uyum kapısında **ret**.
 
-## 5. Açık Doğrulama Maddeleri
+## 5. Açık ve Doğrulanmış Maddeler
 
-- [ ] Q-ST-80C Rev.2 Ek D kategori tablosunun resmi metinden doğrulanması (`TBD-verify-official-ECSS-PDF`)
-- [ ] E-ST-80C tedarik zinciri madde numaralarının kesin sürümden eşlenmesi (`TBD-verify-official-ECSS-PDF`)
-- [x] `profiles/` koruma öneki (`classify_risk.py` + `CODEOWNERS`) ve makine-okunur uyarlama profili (`profiles/egs-cc-ecss/ecss-tailoring.yml`)
-- [x] Mimari uyum, servis sözleşmesi ve telekomut ön/son koşul kapısı betiği (`scripts/check_egs_cc_gates.py`, `tests/unit/test_egs_cc_profile.py`) — projede isteğe bağlı etkinleştirilir
+- [x] **Resmi PDF Doğrulaması (`ECSS-Q-ST-80C Rev.2`, 30 Nisan 2025, s. 101–102):** *Annex D (normative)* → **D.1 `Table D-1` (Software criticality categories A–D; `ECSS-Q-ST-30` clause 5.4, `ECSS-Q-ST-40` clause 6.5.6.3, `ECSS-Q-ST-80` clause 6.2.2)** ve **D.2 `Table D-2` (Applicability matrix)** doğrulandı. Resmi not: *"Security is a transversal activity that might be applied independently of software criticality."*
+- [x] **Resmi PDF Doğrulaması (`ECSS-E-ST-80C`, 1 Temmuz 2024, s. 37–38, 53):** **Clause 5.3.3 (Supply Chain requirements)** — `ECSS-E-ST-80_0600084` (tedarik zinciri boyunca özgünlük doğrulaması), `ECSS-E-ST-80_0600086` (`ECSS-Q-ST-80` ve `ECSS-E-ST-40` yazılım akışı), `ECSS-E-ST-80_0600087` (izlenebilir malzeme listesi / BOM-SBOM) ve **Annex B.10 (Supply Chain Threats)** doğrulandı.
+- [x] **Tek Doğruluk Kaynağı (SSOT) ve Otomatik Tutarlılık:** Makine-okunur eşikler `profiles/egs-cc-ecss/ecss-tailoring.yml` dosyasında tutulur; bu belge ile eşik senkronizasyonu `tests/unit/test_d5_mcp_and_ecss_ssot.py` ile otomatik doğrulanır.
+- [x] `profiles/` koruma öneki (`classify_risk.py` + `CODEOWNERS`) ve mimari uyum / telekomut kapısı (`scripts/check_egs_cc_gates.py`, `tests/unit/test_egs_cc_profile.py`) — reusable workflow'da `enable_egs_cc_profile: true` ile bağlayıcı kılınır.
 - [ ] `classify_risk.py` için ECSS çekirdek yol öneklerinin (ör. `src/core/`, `data/mcm/`) doğrudan kategori okuma desteği (ayrı PR, Yüksek Risk)

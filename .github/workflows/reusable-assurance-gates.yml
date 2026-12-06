@@ -168,12 +168,43 @@ jobs:
             fi
           fi
 
+          # 8.5) D5 MCP schema & allowlist lock
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## MCP Şema & İzin Listesi Kilidi (D5)" >> "$GITHUB_STEP_SUMMARY"
+          if ! python3 "$CP_SCRIPTS/check_mcp_schema_lock.py" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+            FAILED=1
+          fi
+
           # 9) Cumulative drift telemetry (informational in PR)
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "## Kümülatif Sürüklenme (Son 14 Gün · Bilgi Amaçlı)" >> "$GITHUB_STEP_SUMMARY"
           python3 "$CP_SCRIPTS/check_cumulative_drift.py" --days 14 --threshold 0.35 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || true
 
           exit "$FAILED"
+
+      - name: External Security Scanners (Ek A — Gitleaks & OSV-Scanner)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          GITLEAKS_VER="8.24.2"
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VER}/gitleaks_${GITLEAKS_VER}_linux_x64.tar.gz" -o /tmp/gitleaks.tgz
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          chmod +x /tmp/gitleaks
+          /tmp/gitleaks git --log-opts="${BASE_SHA}..${HEAD_SHA}" --redact --verbose
+
+          OSV_VER="2.0.2"
+          curl -fsSL "https://github.com/google/osv-scanner/releases/download/v${OSV_VER}/osv-scanner_linux_amd64" -o /tmp/osv-scanner
+          chmod +x /tmp/osv-scanner
+          set +e
+          /tmp/osv-scanner scan source -r .
+          OSV_EC=$?
+          set -e
+          if [ "$OSV_EC" -ne 0 ] && [ "$OSV_EC" -ne 128 ]; then
+            exit "$OSV_EC"
+          fi
 
       - name: Upload risk classification artifact (v3.4 classifier audit)
         if: always() && github.event_name == 'pull_request'

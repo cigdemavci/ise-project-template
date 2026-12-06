@@ -26,6 +26,7 @@ GOVERNANCE_PREFIXES = (
     ".agents/",
     ".claude/",
     ".codex/",
+    ".cursor/",
     ".githooks/",
     "scripts/",
     "profiles/",
@@ -38,6 +39,8 @@ GOVERNANCE_FILES = {
     "AGENTS.md",
     "CLAUDE.md",
     "GEMINI.md",
+    ".mcp.json",
+    "mcp_config.json",
 }
 
 HIGH_RISK_PREFIXES = (

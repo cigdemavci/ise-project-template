@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "command": "python3 .agents/hooks/guard_pre_tool.py",
+        "comment": "GitHub Copilot cloud agent Ek G yerel koruma şablonu; bağlayıcı karar her zaman CI'dadır."
+      }
+    ]
+  }
+}
