@@ -1,0 +1,25 @@
+# CODEOWNERS — Otomatik Risk ve Denetim Sahipliği
+# Not: CODEOWNERS tek başına yeterli değildir; GitHub repo ayarlarında
+# Branch Protection / Ruleset üzerinden "Require review from Code Owners"
+# ve "Dismiss stale pull request approvals" etkinleştirilmelidir.
+
+# Denetim mekanizmasının kendisi (agent kendi kurallarını değiştiremez)
+/.github/                     @cigdemavci
+/.agents/                     @cigdemavci
+/.claude/                     @cigdemavci
+/AGENTS.md                    @cigdemavci
+/CLAUDE.md                    @cigdemavci
+/GEMINI.md                    @cigdemavci
+/scripts/classify_risk.py     @cigdemavci
+/scripts/check_test_lock.py   @cigdemavci
+
+# Kilitli test dizinleri (sözleşme, regresyon, negatif testler)
+/tests/contract/              @cigdemavci
+/tests/regression/            @cigdemavci
+/tests/negative/              @cigdemavci
+
+# Yüksek riskli mimari kararlar ve hassas alanlar
+/docs/adr/                    @cigdemavci
+/src/auth/                    @cigdemavci
+/src/payments/                @cigdemavci
+/migrations/                  @cigdemavci

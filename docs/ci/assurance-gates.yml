@@ -1,0 +1,51 @@
+name: Assurance Gates (Agent-Assisted SDLC)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  deterministic-gates:
+    name: Deterministik CI, Risk Sınıflandırma ve Test Kilidi
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check for committed .env or secret files
+        run: |
+          FOUND=$(git ls-files | grep -E '(^|/)\.env($|\.)|(^|/)secrets/' || true)
+          if [ -n "$FOUND" ]; then
+            echo "HATA: Depoya gizli dosya/env eklenmiş:" >&2
+            echo "$FOUND" >&2
+            exit 1
+          fi
+          echo "Secret dosya kontrolü temiz."
+
+      - name: Run test suite
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Risk classification & Test-Diff lock (PR)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ALLOW_LOCKED_TEST_CHANGE: ${{ contains(github.event.pull_request.labels.*.name, 'approved-locked-test-change') }}
+        run: |
+          echo "## Risk–Kapı Sınıflandırması" >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/classify_risk.py --base "$BASE_SHA" --head "$HEAD_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Test-Diff Kilidi" >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/check_test_lock.py --base "$BASE_SHA" --head "$HEAD_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
