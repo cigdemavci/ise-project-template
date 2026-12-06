@@ -1,0 +1,30 @@
+name: Assurance Gates (Caller)
+
+# İnce çağırıcı iş akışı (Control-Plane Ayrımı).
+# Kullanım:
+#   1) Kontrol düzlemi deposunda (ör. cigdemavci/ise-gates veya
+#      cigdemavci/ise-project-template) `reusable-assurance-gates.yml` dosyasını
+#      `.github/workflows/` altında yayınlayın ve sürüm etiketi (`@v1`) atayın.
+#   2) Bu dosyayı hedef projenin `.github/workflows/assurance-gates.yml` yoluna
+#      kopyalayın ve `uses:` satırındaki ref değerini sürüm etiketi veya commit
+#      SHA ile sabitleyin (ör. `@v1`).
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    uses: cigdemavci/ise-project-template/.github/workflows/reusable-assurance-gates.yml@v1
+    with:
+      control_plane_repo: "cigdemavci/ise-project-template"
+      control_plane_ref: "v1"
+      mutation_threshold: "0.80"
+      enable_egs_cc_profile: false
+      require_signed_commits: false

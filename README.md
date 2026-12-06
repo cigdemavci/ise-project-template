@@ -27,15 +27,21 @@ Bu şablon depo, laboratuvar altındaki tüm öğrenci ve araştırma projeleri 
 | **Köken & Baseline Ölçümü** | `scripts/collect_sdlc_metrics.py` | Köken etiketine göre öncü (diff, spec'siz oran) ve geride kalan (revert, 7g rework) dönem metrikleri (Bölüm 6) |
 | **Denetim Sahipliği & Politikalar** | `.github/CODEOWNERS`, `.github/allowed-packages.txt`, `docs/policy/excluded-mutants.md` | CI, hook, politika, onaylı paket listesi ve insan onaylı dışlanan mutant kaydını lab sorumlusuna bağlar |
 | **PR ve Karar Şablonları** | `.github/PULL_REQUEST_TEMPLATE.md`, `docs/templates/` | Spec, Explainable ADR, Yüksek Risk GSN & Defeater kaydı ve Davranışsal Yetkinlik Rubriği |
+| **Tek Komut Kurulum & Benimseme** | `scripts/bootstrap.sh`, `docs/adoption-guide.md`, `docs/ci/org-ruleset-main.json` | Tek seferlik kurulum otomasyonu (`--dry-run`, `--owner`, `--mode reusable`, `--apply-ruleset`) ve GitHub Organization Ruleset şablonu |
+| **Kontrol Düzlemi & Mimari** | `docs/ci/reusable-assurance-gates.yml`, `docs/ci/caller-assurance-gates.yml`, `docs/architecture/agent-sdlc-framework.md` | Kopyalama kaymasını önleyen merkezi Reusable Workflow (`workflow_call`, `@v1`) ve 7 katmanlı mimari + dağıtık sistem görünümü |
 | **5 Adımlı Kurulum Testi** | `docs/setup-smoke-test.md` | Yerel hook + CI kilidinin gerçekten çalıştığını doğrulayan tekrarlanabilir test |
 
 ---
 
 ## Yeni Proje Başlatma (İlk 30 Gün Disiplini)
 
-1. GitHub'da **"Use this template"** ile yeni proje deponuzu oluşturun.
-2. `docs/ci/assurance-gates.yml` dosyasını **`.github/workflows/assurance-gates.yml`** konumuna kopyalayın ve `.github/CODEOWNERS` içindeki sorumlu GitHub kullanıcı adlarını kendi deponuza göre güncelleyin.
-3. **GitHub Branch Protection / Ruleset ayarını açın** (`main` dalı için):
+1. GitHub'da **"Use this template"** ile yeni proje deponuzu oluşturun ve klonlayın.
+2. **Tek komut kurulum (`scripts/bootstrap.sh`)** ile bağlayıcı CI iş akışını, `CODEOWNERS` sahiplerini ve `.githooks` köken kancasını etkinleştirin (tam detaylar: [`docs/adoption-guide.md`](docs/adoption-guide.md)):
+   ```bash
+   ./scripts/bootstrap.sh --owner "@cigdemavci @takim-lideri" --with-optional-workflows
+   ```
+   *(Kontrol düzlemi ayrımı için `--mode reusable` kullanabilirsiniz.)*
+3. **GitHub Branch Protection / Ruleset ayarını açın** (`main` dalı için — tek komutla `./scripts/bootstrap.sh --apply-ruleset` veya Organizasyon düzeyinde `docs/ci/org-ruleset-main.json`):
    - *Require a pull request before merging*
    - *Require review from Code Owners* (`CODEOWNERS` tek başına bağlayıcı değildir)
    - *Require status checks to pass* → `Deterministik CI, Risk Sınıflandırma ve Test Kilidi`
@@ -43,7 +49,7 @@ Bu şablon depo, laboratuvar altındaki tüm öğrenci ve araştırma projeleri 
    - **Not (Beyan, İmza ve Geçiş Süreci — v3.4):** `D1` (`check_test_lock.py`), `D2` (`run_diff_mutation.py` + `docs/adr/ADR-001-mutation-threshold.md` + `docs/policy/excluded-mutants.md`), `D3` (`check_commit_order.py`) ve `D4` (`verify_provenance_trailer.py`) deterministik kontrol edilir. `.githooks/prepare-commit-msg` (ortam değişkenli trailer) ve imzasız CI kontrolü **ilk 30 gün için geçiş çözümüdür** (geliştirici beyanıdır); tam kriptografik köken kanıtı için Sigstore `gitsign` kurup CI'da `--require-signed` etkinleştirin. Ayrıca kriptografik imza **kaydı kimin attığını ve sonradan değişmediğini kanıtlar, içindeki beyanın doğruluğunu kanıtlamaz** (harness güvenilirliği ve insan/CODEOWNERS incelemesi esastır).
 4. **Yerel testleri ve kurulum testini çalıştırın:**
    ```bash
-   python3 -m unittest discover -s tests -v   # 55/55 OK
+   python3 -m unittest discover -s tests -v   # 60/60 OK
    ```
    Ardından `docs/setup-smoke-test.md` içindeki 5 adımlı doğrulamayı yapın.
 5. **2–3. Hafta & Araştırma Komutları:**
