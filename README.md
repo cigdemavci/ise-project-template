@@ -6,9 +6,10 @@ Bu şablon depo, laboratuvar altındaki tüm öğrenci ve araştırma projeleri 
 
 > **Temel İlke:** Projeler bilimsel olarak bağımsız, teknolojik ve metodolojik olarak birbirini tamamlayıcıdır. **Yerel kontrol hızlıdır; bağlayıcı karar CI'dadır.**
 
-> ⚠️ **Zorunlu İlk 2 Adım ("Use this template" Sonrası — Bunlar Yapılmazsa CI ve Onay Kilidi Çalışmaz!):**
-> 1. **CI Workflow'unu Aktifleştir:** `docs/ci/assurance-gates.yml` dosyasını `.github/workflows/assurance-gates.yml` olarak kopyalayıp `main` dalına ekleyin. Bu kopyalama yapılmadan GitHub Actions üzerinde bağlayıcı CI kapısı çalışmaz ve Branch Protection'da zorunlu kontrol görünmez.
-> 2. **CODEOWNERS'ı Güncelle:** `.github/CODEOWNERS` dosyasındaki `@cigdemavci` kullanıcısını kendi deponuzda **yazma/yönetici yetkisine sahip** danışman/sorumlu GitHub kullanıcı ad(lar)ıyla güncelleyin; aksi halde *Require review from Code Owners* kuralı uygulanamaz.
+> ✅ **Canlı CI & Kontrol Düzlemi Aktif:** `.github/workflows/assurance-gates.yml` ve merkezi kontrol düzlemi `.github/workflows/reusable-assurance-gates.yml` (`@v1`) bu şablon deposunda doğrudan etkindir; *"Use this template"* ile açılan yeni projeler CI iş akışını hazır devralır.  
+> ⚠️ **Yeni Projede Zorunlu İlk 2 Adım:**
+> 1. **CODEOWNERS'ı Güncelle:** `.github/CODEOWNERS` içindeki `@cigdemavci` kullanıcısını kendi deponuzda **yazma/yönetici yetkisine sahip** danışman/sorumlu GitHub kullanıcı ad(lar)ıyla güncelleyin (tek komut: `./scripts/bootstrap.sh --owner "@danisman @lider"`).
+> 2. **Ruleset / Branch Protection'ı Aç:** `main` dalı için `docs/ci/org-ruleset-main.json` kural setini uygulayın (`./scripts/bootstrap.sh --apply-ruleset` veya Organization Rulesets); aksi halde CI kırmızı olsa bile merge engellenmez.
 
 ---
 

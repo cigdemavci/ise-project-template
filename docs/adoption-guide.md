@@ -123,19 +123,21 @@ Bunu önlemek ve *"doğrulayıcı, doğruladığı değişiklikten gelmez"* mima
 
 ---
 
-## 7. Şablon Deposunun Kendisinde Canlı CI'ı Etkinleştirme
+## 7. Şablon Deposunun Kendisinde Canlı CI & Kontrol Düzlemi (`@v1`)
 
-`ise-project-template` reposunda `.github/workflows/` bilerek kapalı bırakılmıştır (birçok otomasyon/agent token'ında güvenlik gereği `workflow` OAuth kapsamı yoktur). Şablon deposunun **kendi PR'larının da** bu kapılardan geçmesi için depo sorumlusu bir kez şunu uygular:
+`ise-project-template` deposunda şu anda hem kendi PR'larını denetleyen **`.github/workflows/assurance-gates.yml`** hem de diğer projelerin çağırabileceği **`.github/workflows/reusable-assurance-gates.yml` (`@v1`)** canlı olarak etkindir ve `main` dalı Ruleset ile korunmaktadır.
+
+Yeni bir kontrol düzlemi sürümü (ör. `v2`) yayımlarken veya farklı bir `ise-gates` kontrol düzlemi reposuna taşırken aynı iş akışını etkinleştirmek için:
 
 ```bash
-# Terminalde (bir kez workflow izni eklenerek):
+# Terminalde (token'da workflow izni yoksa bir kez):
 gh auth refresh -s workflow
 mkdir -p .github/workflows
 cp docs/ci/assurance-gates.yml .github/workflows/assurance-gates.yml
 cp docs/ci/reusable-assurance-gates.yml .github/workflows/reusable-assurance-gates.yml
 git add .github/workflows/
-git commit -m "chore(ci): activate self-assurance and reusable control-plane workflows"
+git commit -m "chore(ci): update self-assurance and reusable control-plane workflows"
 git push origin main
+git tag -a v1 -m "Release control-plane assurance gates v1"
+git push origin v1
 ```
-
-*(Alternatif: GitHub Web arayüzünden **Add file → Create new file** ile `.github/workflows/assurance-gates.yml` oluşturup `docs/ci/assurance-gates.yml` içeriğini yapıştırmak.)*

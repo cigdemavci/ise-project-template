@@ -1,0 +1,184 @@
+name: Reusable Assurance Gates (Control Plane)
+
+# Kontrol düzlemi (Control Plane) yeniden kullanılabilir iş akışı.
+# İlke: "Doğrulayıcı, doğruladığı değişiklikten gelmez."
+#
+# Bu dosyayı merkezi bir kontrol düzlemi reposunda (ör. cigdemavci/ise-gates)
+# veya şablon reposunda `.github/workflows/reusable-assurance-gates.yml` olarak
+# yayınlayıp sürüm etiketi (`@v1`) ile kilitleyin.
+#
+# Projeler bunu yalnızca ~12 satırlık `docs/ci/caller-assurance-gates.yml`
+# çağırıcısı ile kullanır; böylece kapı düzeltmeleri tek merkezden yayılır ve
+# bir proje PR'ı kendi doğrulama betiklerini zayıflatamaz.
+
+on:
+  workflow_call:
+    inputs:
+      control_plane_repo:
+        description: "Güvenilir kontrol düzlemi deposu (owner/repo)"
+        type: string
+        required: false
+        default: "cigdemavci/ise-project-template"
+      control_plane_ref:
+        description: "Güvenilir kontrol düzlemi sürüm etiketi veya commit SHA"
+        type: string
+        required: false
+        default: "main"
+      python_version:
+        description: "Python sürümü"
+        type: string
+        required: false
+        default: "3.12"
+      mutation_threshold:
+        description: "Diff tabanlı mutation eşiği (ADR-001 varsayılanı: 0.80)"
+        type: string
+        required: false
+        default: "0.80"
+      enable_egs_cc_profile:
+        description: "EGS-CC / ECSS uzay yer segmenti kapısını (check_egs_cc_gates.py) etkinleştir"
+        type: boolean
+        required: false
+        default: false
+      require_signed_commits:
+        description: "Yüksek riskli PR'larda commit imza doğrulamasını zorunlu kıl"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  deterministic-gates:
+    name: Deterministik CI, Risk Sınıflandırma ve Test Kilidi
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout target project repository (Data Plane)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout trusted verifier scripts (Control Plane)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.control_plane_repo }}
+          ref: ${{ inputs.control_plane_ref }}
+          path: .ise-control-plane
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python_version }}
+
+      - name: Check for committed .env or secret files
+        run: |
+          FOUND=$(git ls-files | grep -E '(^|/)\.env($|\.)|(^|/)secrets/' || true)
+          if [ -n "$FOUND" ]; then
+            echo "HATA: Depoya gizli dosya/env eklenmiş:" >&2
+            echo "$FOUND" >&2
+            exit 1
+          fi
+          echo "Secret dosya kontrolü temiz."
+
+      - name: Run target project test suite
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Run trusted Control-Plane assurance gates (PR)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          CP_SCRIPTS: .ise-control-plane/scripts
+        run: |
+          set -o pipefail
+          FAILED=0
+
+          # 1) Risk classification (trusted control-plane verifier)
+          python3 "$CP_SCRIPTS/classify_risk.py" --base "$BASE_SHA" --head "$HEAD_SHA" --json > risk-classification.json || true
+
+          echo "## Risk–Kapı Sınıflandırması (Control Plane)" >> "$GITHUB_STEP_SUMMARY"
+          if ! python3 "$CP_SCRIPTS/classify_risk.py" --base "$BASE_SHA" --head "$HEAD_SHA" --enforce-high-risk 2>&1 | tee /tmp/risk_out.txt | tee -a "$GITHUB_STEP_SUMMARY"; then
+            FAILED=1
+          fi
+
+          # 2) Secret content scanner
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Secret İçerik Taraması (Gömülü Anahtar/Token)" >> "$GITHUB_STEP_SUMMARY"
+          if ! python3 "$CP_SCRIPTS/scan_secret_content.py" --base "$BASE_SHA" --head "$HEAD_SHA" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+            FAILED=1
+          fi
+
+          # 3) Test-Diff lock (D1)
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Test-Diff Kilidi (D1)" >> "$GITHUB_STEP_SUMMARY"
+          if ! python3 "$CP_SCRIPTS/check_test_lock.py" --base "$BASE_SHA" --head "$HEAD_SHA" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+            FAILED=1
+          fi
+
+          # 4) Dependency allowlist & anti-slopsquatting
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Bağımlılık İzin Listesi & Anti-Slopsquatting" >> "$GITHUB_STEP_SUMMARY"
+          if ! python3 "$CP_SCRIPTS/check_dependencies.py" --base "$BASE_SHA" --head "$HEAD_SHA" --check-pypi 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+            FAILED=1
+          fi
+
+          # 5) Provenance trailer & cross-family check (D4)
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Köken Trailer & Farklı Aile (D4)" >> "$GITHUB_STEP_SUMMARY"
+          PROV_ARGS="--base $BASE_SHA --head $HEAD_SHA --pr-body-env PR_BODY"
+          if [ "${{ inputs.require_signed_commits }}" = "true" ]; then
+            PROV_ARGS="$PROV_ARGS --require-signed"
+          fi
+          if ! python3 "$CP_SCRIPTS/verify_provenance_trailer.py" $PROV_ARGS 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+            FAILED=1
+          fi
+
+          # 6) Diff-based mutation testing (Sn2 / D2)
+          if grep -Eq "^Risk Düzeyi: (MEDIUM|HIGH)" /tmp/risk_out.txt; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "## Diff Tabanlı Mutation Testi (Sn2 / D2)" >> "$GITHUB_STEP_SUMMARY"
+            if [ -f docs/adr/ADR-001-mutation-threshold.md ]; then
+              if ! python3 "$CP_SCRIPTS/run_diff_mutation.py" --base "$BASE_SHA" --head "$HEAD_SHA" --threshold-adr docs/adr/ADR-001-mutation-threshold.md 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+                FAILED=1
+              fi
+            else
+              if ! python3 "$CP_SCRIPTS/run_diff_mutation.py" --base "$BASE_SHA" --head "$HEAD_SHA" --threshold "${{ inputs.mutation_threshold }}" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+                FAILED=1
+              fi
+            fi
+          fi
+
+          # 7) High-risk commit order (D3: tests before implementation, --topo-order)
+          if grep -q "^Risk Düzeyi: HIGH" /tmp/risk_out.txt; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "## Yüksek Risk Commit Sırası (D3: Testler Koddan Önce)" >> "$GITHUB_STEP_SUMMARY"
+            if ! python3 "$CP_SCRIPTS/check_commit_order.py" --base "$BASE_SHA" --head "$HEAD_SHA" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+              FAILED=1
+            fi
+          fi
+
+          # 8) Optional EGS-CC / ECSS space profile gate (ADR-002)
+          if [ "${{ inputs.enable_egs_cc_profile }}" = "true" ]; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "## EGS-CC / ECSS Alan Profili Kapısı (ADR-002)" >> "$GITHUB_STEP_SUMMARY"
+            if ! python3 "$CP_SCRIPTS/check_egs_cc_gates.py" --base "$BASE_SHA" --head "$HEAD_SHA" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+              FAILED=1
+            fi
+          fi
+
+          # 9) Cumulative drift telemetry (informational in PR)
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Kümülatif Sürüklenme (Son 14 Gün · Bilgi Amaçlı)" >> "$GITHUB_STEP_SUMMARY"
+          python3 "$CP_SCRIPTS/check_cumulative_drift.py" --days 14 --threshold 0.35 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || true
+
+          exit "$FAILED"
+
+      - name: Upload risk classification artifact (v3.4 classifier audit)
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: risk-classification-pr-${{ github.event.pull_request.number }}
+          path: risk-classification.json
+          if-no-files-found: ignore
