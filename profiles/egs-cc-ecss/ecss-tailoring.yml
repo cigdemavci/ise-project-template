@@ -1,0 +1,89 @@
+# EGS-CC / ECSS Tailoring Profile (ECSS-Q-ST-80C Rev.2 & ECSS-E-ST-40C Rev.1, April 2025)
+# Protected by `.github/CODEOWNERS` and `scripts/classify_risk.py` (HIGH Risk).
+#
+# Scientific Integrity Note:
+# Exact clause numbers from ECSS-Q-ST-80C Rev.2 Annex D and ECSS-E-ST-80C (July 2024)
+# are intentionally marked `TBD-verify-official-ECSS-PDF` until verified directly against
+# the official ECSS PDFs by the mission assurance engineer.
+
+profile:
+  name: egs-cc-ecss
+  version: "0.1.0-draft"
+  standards:
+    - id: ECSS-E-ST-40C-Rev1
+      date: "2025-04-30"
+      clause_ref: "TBD-verify-official-ECSS-PDF"
+    - id: ECSS-Q-ST-80C-Rev2
+      date: "2025-04-30"
+      clause_ref: "Annex-D-TBD-verify-official-ECSS-PDF"
+    - id: ECSS-E-ST-80C
+      date: "2024-07"
+      scope: "Space systems security & supply chain (incl. ground segment)"
+      clause_ref: "TBD-verify-official-ECSS-PDF"
+    - id: ECSS-E-HB-40-02A
+      date: "2024-11-15"
+      note: "ML Handbook excludes Category A; applied by analogy as caution for agent-authored code."
+
+categories:
+  CAT_A:
+    sdlc_risk: high
+    agent_mode: advisory-only-no-merge
+    allow_agent_authored_commits: false
+    mutation_threshold: 0.95
+    pass_k_trials: 10
+    required_defeaters: [D1, D2, D3, D4, D5]
+    required_approvals: 2
+    path_prefixes:
+      - src/flight_safety/
+      - src/critical_fdir/
+  CAT_B:
+    sdlc_risk: high
+    agent_mode: plan-first-human-approved
+    allow_agent_authored_commits: true
+    mutation_threshold: 0.90
+    pass_k_trials: 8
+    required_defeaters: [D1, D2, D3, D4, D5]
+    require_simulator_dry_run: true
+    require_formal_pre_post_conditions: true
+    require_sbom_and_signed_build: true
+    required_approvals: 2
+    path_prefixes:
+      - src/egs_core/
+      - data/tmtc/
+      - mib/
+      - xtce/
+      - procedures/
+  CAT_C:
+    sdlc_risk: medium
+    agent_mode: approved-edits
+    allow_agent_authored_commits: true
+    mutation_threshold: 0.80
+    pass_k_trials: 5
+    required_defeaters: [D1, D2]
+    require_service_contract_compat: true
+    required_approvals: 1
+    path_prefixes:
+      - src/egs_adaptation/
+      - src/egs_app/
+      - src/egs_infra/
+  CAT_D:
+    sdlc_risk: low
+    agent_mode: autonomous
+    allow_agent_authored_commits: true
+    mutation_threshold: 0.0
+    pass_k_trials: 3
+    required_defeaters: [D1]
+    required_approvals: 1
+    path_prefixes:
+      - docs/
+      - ui/
+      - tools/offline/
+
+layered_architecture:
+  # Top-to-bottom strict EGS-CC layering (no layer skipping, no upward dependencies):
+  #   egs_app -> egs_adaptation (OPEN) -> egs_core (M&C Model) -> egs_infra
+  allowed_imports:
+    egs_app: [egs_app, egs_adaptation]
+    egs_adaptation: [egs_adaptation, egs_core]
+    egs_core: [egs_core, egs_infra]
+    egs_infra: [egs_infra]

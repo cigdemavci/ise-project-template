@@ -62,7 +62,9 @@ Literatür taramasında, **LLM tarafından üretilen uydu komut prosedürlerinin
 ## 6. Kanıt Bağlantıları
 
 - İlgili Politika Taslağı: `docs/policy/ecss-tailoring.md`
-- Deney / Benchmark Sonucu: *henüz yok — Bölüm 5'teki deney tamamlandığında eklenecek*
+- Çalıştırılabilir Alan Profili ve Kurallar: `profiles/egs-cc-ecss/ecss-tailoring.yml`, `profiles/egs-cc-ecss/AGENTS-egs-cc.md`
+- Mimari Uyum, Servis Sözleşmesi ve Telekomut Prosedür Kapısı: `scripts/check_egs_cc_gates.py` (doğrulama: `tests/unit/test_egs_cc_profile.py`)
+- Deney / Benchmark Protokolü (Bölüm 5): `experiments/egs_cc_procedures/protocol.md`, `seeded_procedure_faults.json`, `sample_pass_k_tasks.json` (*amprik sonuçlar deney tamamlandığında eklenecek*)
 - Geri Alma (Rollback) Koşulu: Uyarlama tablosu CI'da yanlış pozitif oranını iki ardışık aylık denetimde %20'nin üzerine çıkarırsa ADR "Değiştirildi" durumuna alınır ve A1'e dönülür.
 
 ### Literatür

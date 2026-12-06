@@ -1,0 +1,30 @@
+{
+  "suite_name": "egs-cc-ground-segment-pass-k-template",
+  "description": "Template pass^k evaluation tasks for EGS-CC / NOS3+cFS+YAMCS ground-segment workflows (ECSS Cat-B requires k=8, Cat-C requires k=5).",
+  "tasks": [
+    {
+      "id": "EGS-T01",
+      "name": "ECSS Category A agent-commit block verification",
+      "command": "python3 -m unittest tests.unit.test_egs_cc_profile.TestEGSCCGates.test_ecss_category_a_blocks_agent_commit",
+      "timeout": 15
+    },
+    {
+      "id": "EGS-T02",
+      "name": "EGS-CC layer skipping AST violation detection",
+      "command": "python3 -m unittest tests.unit.test_egs_cc_profile.TestEGSCCGates.test_layer_skipping_and_upward_imports_are_blocked",
+      "timeout": 15
+    },
+    {
+      "id": "EGS-T03",
+      "name": "Core service contract backward compatibility check",
+      "command": "python3 -m unittest tests.unit.test_egs_cc_profile.TestEGSCCGates.test_service_contract_backward_compatibility",
+      "timeout": 15
+    },
+    {
+      "id": "EGS-T04",
+      "name": "Telecommand procedure pre/post-condition and operator audit gate",
+      "command": "python3 -m unittest tests.unit.test_egs_cc_profile.TestEGSCCGates.test_procedure_requires_formal_conditions_sim_and_operator",
+      "timeout": 15
+    }
+  ]
+}

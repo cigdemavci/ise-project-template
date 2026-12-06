@@ -51,7 +51,8 @@ Beyan edilmemiş bir yol varsayılan olarak **Kat. B** kabul edilir.
 
 ## 5. Açık Doğrulama Maddeleri
 
-- [ ] Q-ST-80C Rev.2 Ek D kategori tablosunun resmi metinden doğrulanması
-- [ ] E-ST-80C tedarik zinciri madde numaralarının kesin sürümden eşlenmesi
-- [ ] `classify_risk.py` için çekirdek yol önekleri ve kategori okuma desteği (ayrı PR, Yüksek Risk)
-- [ ] Mimari uyum kapısı betiği (ayrı PR, Yüksek Risk)
+- [ ] Q-ST-80C Rev.2 Ek D kategori tablosunun resmi metinden doğrulanması (`TBD-verify-official-ECSS-PDF`)
+- [ ] E-ST-80C tedarik zinciri madde numaralarının kesin sürümden eşlenmesi (`TBD-verify-official-ECSS-PDF`)
+- [x] `profiles/` koruma öneki (`classify_risk.py` + `CODEOWNERS`) ve makine-okunur uyarlama profili (`profiles/egs-cc-ecss/ecss-tailoring.yml`)
+- [x] Mimari uyum, servis sözleşmesi ve telekomut ön/son koşul kapısı betiği (`scripts/check_egs_cc_gates.py`, `tests/unit/test_egs_cc_profile.py`) — projede isteğe bağlı etkinleştirilir
+- [ ] `classify_risk.py` için ECSS çekirdek yol öneklerinin (ör. `src/core/`, `data/mcm/`) doğrudan kategori okuma desteği (ayrı PR, Yüksek Risk)

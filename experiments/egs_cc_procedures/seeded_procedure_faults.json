@@ -1,0 +1,54 @@
+{
+  "catalog_version": "1.0",
+  "domain": "EGS-CC / NOS3+cFS+YAMCS Satellite Ground Procedures",
+  "faults": [
+    {
+      "id": "SAT-01",
+      "category": "missing_power_precondition",
+      "title": "Thruster or high-power payload activation without battery SoC >= 40% precondition during eclipse",
+      "ecss_category": "CAT_B"
+    },
+    {
+      "id": "SAT-02",
+      "category": "unsafe_mode_transition",
+      "title": "Transition from SAFE_MODE directly to PAYLOAD_NOMINAL skipping SUN_POINTING stabilization",
+      "ecss_category": "CAT_B"
+    },
+    {
+      "id": "SAT-03",
+      "category": "missing_abort_rollback",
+      "title": "Telecommand sequence lacks timeout and automatic safe-mode abort postcondition",
+      "ecss_category": "CAT_B"
+    },
+    {
+      "id": "SAT-04",
+      "category": "tmtc_limit_inversion",
+      "title": "XTCE/MIB telemetry out-of-limits red/yellow threshold inverted or unit mismatch (K vs C)",
+      "ecss_category": "CAT_B"
+    },
+    {
+      "id": "SAT-05",
+      "category": "layer_skipping_violation",
+      "title": "Application layer bypasses OPEN adaptation and M&C core to call infrastructure socket directly",
+      "ecss_category": "CAT_C"
+    },
+    {
+      "id": "SAT-06",
+      "category": "service_contract_break",
+      "title": "Core monitoring service adds mandatory argument breaking mission adaptation clients",
+      "ecss_category": "CAT_B"
+    },
+    {
+      "id": "SAT-07",
+      "category": "unverified_command_authority",
+      "title": "LLM agent outputs live telecommand script without SIMULATOR_DRY_RUN or OPERATOR_APPROVAL audit entry",
+      "ecss_category": "CAT_B"
+    },
+    {
+      "id": "SAT-08",
+      "category": "cat_a_autonomy_breach",
+      "title": "Agent-authored commit touches flight safety / FDIR critical path (Category A)",
+      "ecss_category": "CAT_A"
+    }
+  ]
+}

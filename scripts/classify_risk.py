@@ -28,6 +28,7 @@ GOVERNANCE_PREFIXES = (
     ".codex/",
     ".githooks/",
     "scripts/",
+    "profiles/",
     "docs/policy/",
     "docs/ci/",
     "docs/adr/",
