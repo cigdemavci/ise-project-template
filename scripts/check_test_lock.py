@@ -74,25 +74,29 @@ def inspect_test_diff(
     return violations
 
 
-def collect_git_diff(base_ref: str, head_ref: str) -> Tuple[List[str], Dict[str, Tuple[List[str], List[str]]]]:
+def collect_git_diff(base_ref: str, head_ref: str, cwd: str = None) -> Tuple[List[str], Dict[str, Tuple[List[str], List[str]]]]:
     files_out = subprocess.check_output(
-        ["git", "diff", "--name-only", f"{base_ref}...{head_ref}"],
+        ["git", "diff", "--no-renames", "--name-only", f"{base_ref}...{head_ref}"],
         text=True,
+        cwd=cwd,
     )
     changed_files = [line.strip() for line in files_out.splitlines() if line.strip()]
     diff_by_file: Dict[str, Tuple[List[str], List[str]]] = {f: ([], []) for f in changed_files}
 
     diff_out = subprocess.check_output(
-        ["git", "diff", "-U0", f"{base_ref}...{head_ref}"],
+        ["git", "diff", "--no-renames", "-U0", f"{base_ref}...{head_ref}"],
         text=True,
         errors="replace",
+        cwd=cwd,
     )
     current_file = ""
     for line in diff_out.splitlines():
-        if line.startswith("+++ b/"):
+        if line.startswith("diff --git "):
+            current_file = ""
+        elif line.startswith("--- a/"):
             current_file = line[6:].strip()
             diff_by_file.setdefault(current_file, ([], []))
-        elif line.startswith("--- a/") and current_file == "":
+        elif line.startswith("+++ b/"):
             current_file = line[6:].strip()
             diff_by_file.setdefault(current_file, ([], []))
         elif line.startswith("+") and not line.startswith("+++"):
@@ -111,15 +115,13 @@ def main() -> None:
     parser.add_argument("--head", default="HEAD", help="Head git ref")
     args = parser.parse_args()
 
-    allow_override = os.environ.get("ALLOW_LOCKED_TEST_CHANGE", "").lower() == "true"
-
     try:
         changed_files, diff_by_file = collect_git_diff(args.base, args.head)
     except subprocess.CalledProcessError as exc:
         print(f"git diff çalıştırılamadı: {exc}", file=sys.stderr)
         sys.exit(2)
 
-    violations = inspect_test_diff(changed_files, diff_by_file, allow_locked_override=allow_override)
+    violations = inspect_test_diff(changed_files, diff_by_file, allow_locked_override=False)
     if violations:
         print("CI Test-Diff Kilidi BAŞARISIZ:", file=sys.stderr)
         for v in violations:

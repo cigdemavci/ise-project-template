@@ -151,22 +151,29 @@ def classify_changes(changed_files: List[str], added_lines_by_file: Dict[str, Li
     }
 
 
-def git_diff_data(base_ref: str, head_ref: str) -> Tuple[List[str], Dict[str, List[str]]]:
+def git_diff_data(base_ref: str, head_ref: str, cwd: str = None) -> Tuple[List[str], Dict[str, List[str]]]:
     files_out = subprocess.check_output(
-        ["git", "diff", "--name-only", f"{base_ref}...{head_ref}"],
+        ["git", "diff", "--no-renames", "--name-only", f"{base_ref}...{head_ref}"],
         text=True,
+        cwd=cwd,
     )
     changed_files = [line.strip() for line in files_out.splitlines() if line.strip()]
 
     added_lines: Dict[str, List[str]] = {f: [] for f in changed_files}
     diff_out = subprocess.check_output(
-        ["git", "diff", "-U0", f"{base_ref}...{head_ref}"],
+        ["git", "diff", "--no-renames", "-U0", f"{base_ref}...{head_ref}"],
         text=True,
         errors="replace",
+        cwd=cwd,
     )
     current_file = ""
     for line in diff_out.splitlines():
-        if line.startswith("+++ b/"):
+        if line.startswith("diff --git "):
+            current_file = ""
+        elif line.startswith("--- a/"):
+            current_file = line[6:].strip()
+            added_lines.setdefault(current_file, [])
+        elif line.startswith("+++ b/"):
             current_file = line[6:].strip()
             added_lines.setdefault(current_file, [])
         elif line.startswith("+") and not line.startswith("+++"):
@@ -175,11 +182,28 @@ def git_diff_data(base_ref: str, head_ref: str) -> Tuple[List[str], Dict[str, Li
     return changed_files, added_lines
 
 
+def validate_high_risk_pr_body(pr_body: str) -> List[str]:
+    """Verify high-risk PR description references a Spec/ADR and checks off GSN defeaters D1-D5."""
+    errors: List[str] = []
+    if not re.search(r"(docs/specs/\S+|SPEC-\d+|ADR-\d+|#\d+)", pr_body):
+        errors.append("Yüksek riskli PR için bağlı Spec/Issue veya ADR referansı eksik (ör. SPEC-001, docs/specs/..., #42).")
+    checked_defs = re.findall(r"-\s*\[[xX]\]\s*`?D([1-5])`?", pr_body)
+    missing = [f"D{i}" for i in range(1, 6) if str(i) not in checked_defs]
+    if missing:
+        errors.append(f"Yüksek riskli PR'da çürütülmemiş GSN defeater kutucukları var: {', '.join(missing)}.")
+    return errors
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Classify PR risk level using path rules and semantic escalators.")
     parser.add_argument("--base", default="HEAD~1", help="Base git ref (default: HEAD~1)")
     parser.add_argument("--head", default="HEAD", help="Head git ref (default: HEAD)")
     parser.add_argument("--json", action="store_true", help="Output JSON")
+    parser.add_argument(
+        "--enforce-high-risk",
+        action="store_true",
+        help="Fail CI if risk_level is high and PR_BODY lacks Spec/ADR reference or GSN D1-D5 checkboxes.",
+    )
     args = parser.parse_args()
 
     try:
@@ -197,6 +221,15 @@ def main() -> None:
         print(f"Değişen Dosya Sayısı: {result['changed_files_count']}")
         for r in result["reasons"]:
             print(f"  - {r}")
+
+    if args.enforce_high_risk and result["risk_level"] == "high":
+        pr_body = os.environ.get("PR_BODY", "")
+        errors = validate_high_risk_pr_body(pr_body)
+        if errors:
+            print("Yüksek Risk Kapısı BAŞARISIZ:", file=sys.stderr)
+            for err in errors:
+                print(f"  - {err}", file=sys.stderr)
+            sys.exit(1)
 
 
 if __name__ == "__main__":

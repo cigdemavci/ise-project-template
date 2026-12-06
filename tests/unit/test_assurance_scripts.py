@@ -156,6 +156,99 @@ class TestClaudePreToolHook(unittest.TestCase):
         proc = self._run_hook(json.dumps({"tool_input": {}}))
         self.assertEqual(proc.returncode, 2)
 
+    def test_blocks_path_traversal_bypass(self) -> None:
+        payload = json.dumps({"tool_input": {"file_path": "tests/unit/../contract/x.py"}})
+        proc = self._run_hook(payload)
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("Kilitli test dizini", proc.stderr)
+
+
+class TestGitRegressionSecurityAudits(unittest.TestCase):
+    """End-to-end git diff tests for verified bypasses caught in cross-family audit."""
+
+    def _init_temp_repo(self) -> str:
+        import tempfile
+
+        tmp = tempfile.mkdtemp(prefix="ise-audit-test-")
+        self.addCleanup(lambda: __import__("shutil").rmtree(tmp, ignore_errors=True))
+        subprocess.run(["git", "init", "-b", "main"], cwd=tmp, check=True, capture_output=True)
+        os.makedirs(os.path.join(tmp, "src"), exist_ok=True)
+        os.makedirs(os.path.join(tmp, "tests", "contract"), exist_ok=True)
+        os.makedirs(os.path.join(tmp, "tests", "unit"), exist_ok=True)
+        with open(os.path.join(tmp, "src", "mod.py"), "w", encoding="utf-8") as f:
+            f.write("def f(x):\n    return x + 1\n")
+        with open(os.path.join(tmp, "tests", "contract", "test_c.py"), "w", encoding="utf-8") as f:
+            f.write("def test_ok():\n    assert 1 == 1\n")
+        with open(os.path.join(tmp, "tests", "unit", "test_u.py"), "w", encoding="utf-8") as f:
+            f.write("def test_u():\n    assert 2 == 2\n    assert 3 == 3\n")
+        subprocess.run(["git", "add", "."], cwd=tmp, check=True, capture_output=True)
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=t@local", "commit", "-m", "init"],
+            cwd=tmp,
+            check=True,
+            capture_output=True,
+        )
+        return tmp
+
+    def test_git_mv_locked_test_triggers_high_risk_and_lock_violation(self) -> None:
+        from scripts.check_test_lock import collect_git_diff
+        from scripts.classify_risk import git_diff_data
+
+        tmp = self._init_temp_repo()
+        subprocess.run(["git", "checkout", "-b", "move-bypass"], cwd=tmp, check=True, capture_output=True)
+        subprocess.run(
+            ["git", "mv", "tests/contract/test_c.py", "tests/unit/test_moved.py"],
+            cwd=tmp,
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=t@local", "commit", "-m", "move locked test"],
+            cwd=tmp,
+            check=True,
+            capture_output=True,
+        )
+        changed, added = git_diff_data("main", "HEAD", cwd=tmp)
+        risk = classify_changes(changed, added)
+        self.assertEqual(risk["risk_level"], "high")
+
+        lock_files, diff_map = collect_git_diff("main", "HEAD", cwd=tmp)
+        violations = inspect_test_diff(lock_files, diff_map)
+        self.assertTrue(any("KİLİTLİ TEST" in v for v in violations))
+
+    def test_multifile_commit_deleting_unit_test_is_caught(self) -> None:
+        from scripts.check_test_lock import collect_git_diff
+
+        tmp = self._init_temp_repo()
+        subprocess.run(["git", "checkout", "-b", "delete-with-src"], cwd=tmp, check=True, capture_output=True)
+        with open(os.path.join(tmp, "src", "mod.py"), "a", encoding="utf-8") as f:
+            f.write("# minor edit\n")
+        subprocess.run(["git", "rm", "tests/unit/test_u.py"], cwd=tmp, check=True, capture_output=True)
+        subprocess.run(["git", "add", "src/mod.py"], cwd=tmp, check=True, capture_output=True)
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=t@local", "commit", "-m", "edit src and delete test"],
+            cwd=tmp,
+            check=True,
+            capture_output=True,
+        )
+        lock_files, diff_map = collect_git_diff("main", "HEAD", cwd=tmp)
+        violations = inspect_test_diff(lock_files, diff_map)
+        self.assertTrue(any("TEST ZAYIFLATMA" in v for v in violations))
+
+    def test_high_risk_pr_body_validation_enforces_spec_and_defeaters(self) -> None:
+        from scripts.classify_risk import validate_high_risk_pr_body
+
+        self.assertGreaterEqual(len(validate_high_risk_pr_body("Small change")), 2)
+        valid_body = "\n".join([
+            "Spec: docs/specs/SPEC-010.md",
+            "- [x] `D1` ok",
+            "- [x] `D2` ok",
+            "- [x] `D3` ok",
+            "- [x] `D4` ok",
+            "- [x] `D5` ok",
+        ])
+        self.assertEqual(validate_high_risk_pr_body(valid_body), [])
+
 
 if __name__ == "__main__":
     unittest.main()

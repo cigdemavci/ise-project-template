@@ -37,15 +37,16 @@ jobs:
       - name: Run test suite
         run: python3 -m unittest discover -s tests -v
 
-      - name: Risk classification & Test-Diff lock (PR)
+      - name: Risk classification, High-Risk Spec/GSN gate & Test-Diff lock (PR)
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          ALLOW_LOCKED_TEST_CHANGE: ${{ contains(github.event.pull_request.labels.*.name, 'approved-locked-test-change') }}
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
+          set -o pipefail
           echo "## Risk–Kapı Sınıflandırması" >> "$GITHUB_STEP_SUMMARY"
-          python3 scripts/classify_risk.py --base "$BASE_SHA" --head "$HEAD_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 scripts/classify_risk.py --base "$BASE_SHA" --head "$HEAD_SHA" --enforce-high-risk | tee -a "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "## Test-Diff Kilidi" >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/check_test_lock.py --base "$BASE_SHA" --head "$HEAD_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
