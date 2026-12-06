@@ -123,5 +123,39 @@ class TestAntigravityPreToolHook(unittest.TestCase):
         self.assertEqual(res["decision"], "deny")
 
 
+class TestClaudePreToolHook(unittest.TestCase):
+    CLAUDE_HOOK = os.path.join(REPO_ROOT, ".claude", "hooks", "protect-tests.sh")
+
+    def _run_hook(self, payload: str) -> subprocess.CompletedProcess:
+        env = os.environ.copy()
+        env["CLAUDE_PROJECT_DIR"] = REPO_ROOT
+        return subprocess.run(
+            ["bash", self.CLAUDE_HOOK],
+            input=payload,
+            text=True,
+            capture_output=True,
+            env=env,
+        )
+
+    def test_blocks_locked_test_with_relative_path(self) -> None:
+        payload = json.dumps({"tool_input": {"file_path": "tests/contract/test_contract_example.py"}})
+        proc = self._run_hook(payload)
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("Kilitli test dizini", proc.stderr)
+
+    def test_allows_normal_src_file(self) -> None:
+        payload = json.dumps({"tool_input": {"file_path": "src/example_module.py"}})
+        proc = self._run_hook(payload)
+        self.assertEqual(proc.returncode, 0)
+
+    def test_fails_closed_on_invalid_json(self) -> None:
+        proc = self._run_hook("{broken json")
+        self.assertEqual(proc.returncode, 2)
+
+    def test_fails_closed_on_missing_path(self) -> None:
+        proc = self._run_hook(json.dumps({"tool_input": {}}))
+        self.assertEqual(proc.returncode, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

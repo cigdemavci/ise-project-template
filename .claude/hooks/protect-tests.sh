@@ -1,11 +1,32 @@
 #!/usr/bin/env bash
 # Fail-closed Claude Code PreToolUse hook for locked test directories (Ek C)
-command -v jq >/dev/null || { echo "jq bulunamadı; kilitli test kontrolü çalışamıyor." >&2; exit 2; }
+# Uses jq when available, falls back to python3 so machines without jq still work cleanly.
 
-FILE_PATH=$(jq -r '.tool_input.file_path // .tool_input.notebook_path // empty') \
-  || { echo "Hook girdisi okunamadı; işlem engellendi." >&2; exit 2; }
+extract_file_path() {
+  if command -v jq >/dev/null 2>&1; then
+    jq -r '.tool_input.file_path // .tool_input.notebook_path // empty'
+    return $?
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import json, sys
+data = json.load(sys.stdin)
+ti = data.get("tool_input") or {}
+path = ti.get("file_path") or ti.get("notebook_path") or ""
+if not isinstance(path, str):
+    sys.exit(1)
+sys.stdout.write(path)
+'
+    return $?
+  else
+    echo "jq ve python3 bulunamadı; kilitli test kontrolü çalışamıyor." >&2
+    return 127
+  fi
+}
 
-[ -z "$FILE_PATH" ] && { echo "Dosya yolu okunamadı; işlem engellendi." >&2; exit 2; }
+FILE_PATH=$(extract_file_path) \
+  || { echo "Hook girdisi okunamadı; işlem engellendi (fail-closed)." >&2; exit 2; }
+
+[ -z "$FILE_PATH" ] && { echo "Dosya yolu okunamadı; işlem engellendi (fail-closed)." >&2; exit 2; }
 
 # Göreli yolu proje köküne bağla
 case "$FILE_PATH" in
