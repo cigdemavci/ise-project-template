@@ -10,6 +10,7 @@ Implements the Google Antigravity hooks.json PreToolUse JSON stdin/stdout contra
 import json
 import os
 import posixpath
+import re
 import sys
 
 
@@ -24,6 +25,10 @@ WRITE_TOOLS = {
     "replace_file_content",
     "multi_replace_file_content",
 }
+
+SHELL_LOCKED_PATH_RE = re.compile(r"(^|[\s'\"/])tests/(contract|regression|negative)(/|\b)")
+SHELL_MUTATE_RE = re.compile(r"\b(sed|rm|mv|cp|tee|truncate|perl|awk|python3?|bash|sh)\b|>{1,2}")
+SHELL_SECRET_RE = re.compile(r"(^|[\s'\"/=])(\.env(\.[A-Za-z0-9_.-]+)?|secrets/[^\s'\"]*)(\s|$|['\"])")
 
 
 def emit(decision: str, reason: str = "") -> None:
@@ -57,6 +62,19 @@ def is_secret_path(norm_path: str) -> bool:
 def is_locked_test_path(norm_path: str) -> bool:
     check = norm_path + "/"
     return any(marker in check for marker in LOCKED_TEST_MARKERS)
+
+
+def inspect_shell_command(cmd: str) -> str | None:
+    """Fast local convenience guard for run_command (CI test-diff lock & OS sandbox remain binding)."""
+    if SHELL_SECRET_RE.search(cmd):
+        return "Komut .env veya secrets/ yoluna erişiyor; yerel hook ile engellendi (B1)."
+    if SHELL_LOCKED_PATH_RE.search(cmd) and SHELL_MUTATE_RE.search(cmd):
+        # Allow pure unittest discovery / execution commands on tests/
+        stripped = cmd.strip()
+        if re.match(r"^(python3?|pytest)\s+(-m\s+unittest\b|\S*pytest\b)", stripped):
+            return None
+        return "Komut kilitli test dizinine yazma/değiştirme girişimi içeriyor; yerel hook ile engellendi (B2)."
+    return None
 
 
 def main() -> None:
@@ -93,6 +111,15 @@ def main() -> None:
                 "deny",
                 f"Gizli dosya okuma yasağı: {norm}. Agent ortamında .env ve secrets/** okunamaz (B1).",
             )
+        emit("allow")
+
+    if tool_name == "run_command":
+        cmd = args.get("CommandLine") or args.get("commandLine") or ""
+        if not isinstance(cmd, str) or not cmd.strip():
+            emit("deny", "CommandLine okunamadı; fail-closed olarak engellendi.")
+        reason = inspect_shell_command(cmd)
+        if reason:
+            emit("deny", reason)
         emit("allow")
 
     emit("allow")

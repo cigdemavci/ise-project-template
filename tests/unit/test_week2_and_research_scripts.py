@@ -265,5 +265,62 @@ class TestSDLCMetricsCollector(unittest.TestCase):
         self.assertEqual(report["by_provenance"]["human-authored"]["missing_spec_rate"], 1.0)
 
 
+class TestV34Gates(unittest.TestCase):
+    def test_secret_content_scanner_catches_embedded_key_and_ignores_placeholder(self) -> None:
+        from scripts.scan_secret_content import scan_diff_text
+
+        diff = "\n".join(
+            [
+                "diff --git a/src/config.py b/src/config.py",
+                "+++ b/src/config.py",
+                '+TOKEN = "ghp_1234567890abcdefghij1234567890abcd"',
+                '+DUMMY_TOKEN = "ghp_DUMMY_EXAMPLE_PLACEHOLDER_1234567890"',
+            ]
+        )
+        findings = scan_diff_text(diff)
+        self.assertEqual(len(findings), 1)
+        self.assertIn("GitHub Token", findings[0])
+
+    def test_diff_mutation_kills_mutants_on_example_module(self) -> None:
+        from scripts.run_diff_mutation import generate_mutants, load_excluded_mutants
+
+        src = "def check(x):\n    if x < 0 or x > 1:\n        raise ValueError()\n    return x ** 2\n"
+        mutants = generate_mutants(src, "src/example_module.py")
+        ids = [m[0] for m in mutants]
+        self.assertTrue(any("Pow->Mult" in i for i in ids))
+        self.assertTrue(any("Or->And" in i for i in ids))
+        self.assertTrue(any("Lt->LtE" in i for i in ids))
+        self.assertEqual(load_excluded_mutants("/nonexistent/excluded.md"), set())
+
+    def test_pr_body_ai_checkbox_detector(self) -> None:
+        from scripts.verify_provenance_trailer import pr_body_declares_ai
+
+        self.assertTrue(pr_body_declares_ai("- **Köken:** [x] `ai-generated` · [ ] `human-authored`"))
+        self.assertTrue(pr_body_declares_ai("- [X] ai-assisted"))
+        self.assertFalse(pr_body_declares_ai("- [ ] `ai-generated` · [x] `human-authored`"))
+
+    def test_antigravity_run_command_hook_blocks_sed_and_env_but_allows_unittest(self) -> None:
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        hook = os.path.join(repo_root, ".agents", "hooks", "guard_pre_tool.py")
+
+        def run_cmd(cmd: str) -> dict:
+            payload = {
+                "workspacePaths": [repo_root],
+                "toolCall": {"name": "run_command", "args": {"CommandLine": cmd}},
+            }
+            proc = subprocess.run(
+                ["python3", hook],
+                input=json.dumps(payload),
+                text=True,
+                capture_output=True,
+                check=True,
+            )
+            return json.loads(proc.stdout)
+
+        self.assertEqual(run_cmd("sed -i 's/1/2/' tests/contract/test_contract_example.py")["decision"], "deny")
+        self.assertEqual(run_cmd("cat nested/.env")["decision"], "deny")
+        self.assertEqual(run_cmd("python3 -m unittest discover -s tests -v")["decision"], "allow")
+
+
 if __name__ == "__main__":
     unittest.main()

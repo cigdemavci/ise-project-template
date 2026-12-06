@@ -137,18 +137,26 @@ def fetch_commits(base: str, head: str, cwd: str | None = None) -> List[Tuple[st
     return results
 
 
+def pr_body_declares_ai(pr_body: str) -> bool:
+    return bool(re.search(r"\[[xX]\]\s*`?(ai-generated|ai-assisted)`?", pr_body, flags=re.IGNORECASE))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify commit provenance trailers and D4 cross-family critic.")
     parser.add_argument("--base", required=True)
     parser.add_argument("--head", required=True)
     parser.add_argument("--require-signed", action="store_true")
     parser.add_argument("--require-cross-family", action="store_true")
+    parser.add_argument("--pr-body-env", default="PR_BODY")
     parser.add_argument("--cwd", default=None)
     args = parser.parse_args()
 
     commits = fetch_commits(args.base, args.head, cwd=args.cwd)
     all_violations: List[str] = []
+    any_model_id = False
     for sha, sig, msg in commits:
+        if "Model-ID" in parse_trailers(msg):
+            any_model_id = True
         all_violations.extend(
             validate_commit_provenance(
                 sha,
@@ -157,6 +165,14 @@ def main() -> int:
                 require_signed=args.require_signed,
                 require_cross_family=args.require_cross_family,
             )
+        )
+
+    import os
+    pr_body = os.environ.get(args.pr_body_env, "")
+    if pr_body_declares_ai(pr_body) and not any_model_id:
+        all_violations.append(
+            "[KÖKEN UYUŞMAZLIĞI] PR açıklamasında `ai-generated` veya `ai-assisted` işaretli ancak "
+            "commit'lerde `Model-ID:` trailer'ı bulunamadı (bkz. .githooks/prepare-commit-msg)."
         )
 
     if not all_violations:

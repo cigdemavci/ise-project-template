@@ -17,13 +17,14 @@ Bu şablon depo, laboratuvar altındaki tüm öğrenci ve araştırma projeleri 
 | Bileşen | Dosya / Klasör | Amacı |
 | :--- | :--- | :--- |
 | **Ortak Agent Bağlamı** | `AGENTS.md` | Tüm agent araçları için tek kaynak kurallar, yasak kalıplar ve durdurma kriterleri |
-| **Araç Adaptörleri** | `GEMINI.md` *(Ek E)*, `CLAUDE.md` *(Ek C)* | Google Antigravity ve Claude Code'a özgü ince bağlam katmanı |
-| **Yerel Güvenlik Hook'ları** | `.agents/hooks.json`, `.claude/settings.json`, `.githooks/prepare-commit-msg` | Kilitli test dizinlerini ve `.env`/`secrets/**` okumalarını yerelde engeller (Linux/macOS, fail-closed); isteğe bağlı köken trailer'ı ekler |
-| **Bağlayıcı CI Kapıları** | `docs/ci/assurance-gates.yml` → `.github/workflows/assurance-gates.yml` | Secret kontrolü, **Risk–Kapı (`classify_risk.py`)**, **Test-Diff kilidi (`check_test_lock.py`, `D1`)**, **Anti-Slopsquatting (`check_dependencies.py`)**, **Köken & Farklı Aile (`verify_provenance_trailer.py`, `D4`)**, **Testler-Önce Commit Sırası (`check_commit_order.py`, `D3`)** ve **14g Kümülatif Sürüklenme (`check_cumulative_drift.py`)** |
+| **Araç Adaptörleri** | `GEMINI.md` *(Ek E)*, `CLAUDE.md` *(Ek C)*, `.codex/config.toml` *(Ek D)* | Antigravity, Claude Code (`sandbox.enabled: true`) ve OpenAI Codex CLI (`workspace-write`, ağ kapalı) yapılandırmaları |
+| **Yerel Güvenlik Hook'ları** | `.agents/hooks.json` (`run_command` dahil), `.claude/settings.json`, `.githooks/prepare-commit-msg` | Kilitli test dizinlerini ve `.env`/`secrets/**` erişimini yerelde engeller (Linux/macOS, fail-closed); isteğe bağlı köken trailer'ı ekler |
+| **Bağlayıcı CI Kapıları** | `docs/ci/assurance-gates.yml` → `.github/workflows/assurance-gates.yml` | Dosya & **secret içerik taraması (`scan_secret_content.py`)**, **Risk–Kapı (`classify_risk.py` + JSON artifact)**, **Test-Diff kilidi (`check_test_lock.py`, `D1`)**, **Diff Mutation Testi (`run_diff_mutation.py`, `Sn2/D2`)**, **Anti-Slopsquatting (`check_dependencies.py`)**, **Köken & Farklı Aile (`verify_provenance_trailer.py`, `D4`)**, **Commit Sırası (`check_commit_order.py`, `D3`)** ve **14g Kümülatif Sürüklenme** |
+| **Zamanlanmış Denetimler** | `docs/ci/scheduled-audits.yml`, `docs/metrics/classifier-audit.csv` | Haftalık kümülatif sürüklenme + aylık düşük riskli PR sınıflandırıcı yanlış-negatif (FN) örneklem denetimi (v3.4) |
 | **Stokastik `pass^k` Eval** | `scripts/run_pass_k_eval.py`, `evals/` | 10 çekirdek görev × `k` tekrar ile `pass@1`, `pass@k`, `pass^k` ve baseline regresyon kapısı (Bölüm 4) |
 | **Ek H Çapraz Doğrulama & Deney** | `docs/ci/cross-family-critic.yml`, `scripts/analyze_appendix_h.py`, `experiments/appendix_h/` | Salt-okunur farklı aile eleştirmen iş akışı + 3 kollu ampirik deney protokolü (Wilson %95 CI, Cohen's $h$, güç hesabı) |
 | **Köken & Baseline Ölçümü** | `scripts/collect_sdlc_metrics.py` | Köken etiketine göre öncü (diff, spec'siz oran) ve geride kalan (revert, 7g rework) dönem metrikleri (Bölüm 6) |
-| **Denetim Sahipliği & İzin Listesi** | `.github/CODEOWNERS`, `.github/allowed-packages.txt` | CI, hook, politika, kilitli testler ve onaylı paket listesini lab sorumlusuna bağlar |
+| **Denetim Sahipliği & Politikalar** | `.github/CODEOWNERS`, `.github/allowed-packages.txt`, `docs/policy/excluded-mutants.md` | CI, hook, politika, onaylı paket listesi ve insan onaylı dışlanan mutant kaydını lab sorumlusuna bağlar |
 | **PR ve Karar Şablonları** | `.github/PULL_REQUEST_TEMPLATE.md`, `docs/templates/` | Spec, Explainable ADR, Yüksek Risk GSN & Defeater kaydı ve Davranışsal Yetkinlik Rubriği |
 | **5 Adımlı Kurulum Testi** | `docs/setup-smoke-test.md` | Yerel hook + CI kilidinin gerçekten çalıştığını doğrulayan tekrarlanabilir test |
 
@@ -38,16 +39,19 @@ Bu şablon depo, laboratuvar altındaki tüm öğrenci ve araştırma projeleri 
    - *Require review from Code Owners* (`CODEOWNERS` tek başına bağlayıcı değildir)
    - *Require status checks to pass* → `Deterministik CI, Risk Sınıflandırma ve Test Kilidi`
    - **Meşru kilitli test güncelleme yolu (Bypass List):** Kilitli test dizini değiştiğinde CI her zaman kırmızıya düşer (etiketle kilit açma bilerek kapalıdır). Gereksinim gerçekten değiştiğinde kilitli testi güncelleyebilmek için GitHub Ruleset **Bypass list** içine yalnızca lab sorumlusunu/danışmanı (asla öğrenciyi veya agent'ı değil) ekleyin; kilitli test PR'ı CODEOWNERS incelemesinden sonra sorumlu tarafından bypass ile birleştirilir.
-   - **Not (Beyan vs. Kanıt):** Yüksek riskli PR gövde kapısı (`--enforce-high-risk`), Spec/ADR referansının ve `D1–D5` kontrol listesinin eksiksiz doldurulmasını zorlar; `D1` (`check_test_lock.py`), `D3` (`check_commit_order.py`) ve `D4` (`verify_provenance_trailer.py`) deterministik kontrol edilir. Kılavuzdaki *"imzasız beyan kanıt değildir"* ilkesi gereği diğer maddelerin gerçek kanıtı insan/CODEOWNERS incelemesiyle doğrulanır.
+   - **Not (Beyan, İmza ve Kanıt Sınırı — v3.4):** `D1` (`check_test_lock.py`), `D2` (`run_diff_mutation.py` + `docs/policy/excluded-mutants.md`), `D3` (`check_commit_order.py`) ve `D4` (`verify_provenance_trailer.py`) deterministik kontrol edilir. Kriptografik commit imzası (`gitsign`) **kaydı kimin attığını ve sonradan değişmediğini kanıtlar, içindeki beyanın doğruluğunu kanıtlamaz** (beyanın doğruluğu harness güvenilirliğine ve insan/CODEOWNERS incelemesine bağlıdır).
 4. **Yerel testleri ve kurulum testini çalıştırın:**
    ```bash
-   python3 -m unittest discover -s tests -v   # 41/41 OK
+   python3 -m unittest discover -s tests -v   # 45/45 OK
    ```
    Ardından `docs/setup-smoke-test.md` içindeki 5 adımlı doğrulamayı yapın.
 5. **2–3. Hafta & Araştırma Komutları:**
    ```bash
    # İsteğe bağlı git köken trailer hook'unu etkinleştir
    git config core.hooksPath .githooks
+
+   # Bölüm 2 / 7 (Sn2): Diff tabanlı AST mutation testi
+   python3 scripts/run_diff_mutation.py --files src/example_module.py --threshold 0.80
 
    # Bölüm 4: pass^5 stokastik değerlendirme ve baseline regresyon kontrolü
    python3 scripts/run_pass_k_eval.py --suite evals/sample_tasks.json --k 5 --baseline evals/baseline_report.json

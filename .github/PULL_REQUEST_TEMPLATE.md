@@ -37,7 +37,7 @@
   - `Sn4` (Yardımcı kanıt — farklı model ailesi incelemesi): `<özet veya N/A>`
 - **Defeater Kontrolü:**
   - [ ] `D1` — Test dosyaları agent tarafından değiştirilmedi (CI test-diff kilidi temiz).
-  - [ ] `D2` — Skor şişmesi / zayıf mutasyon operatörü kontrol edildi (veya N/A).
+  - [ ] `D2` — Öldürülebilir mutantlar yanlışlıkla eşdeğer sayılıp dışlanmadı; dışlanan mutantlar insan tarafından gözden geçirildi (`docs/policy/excluded-mutants.md`).
   - [ ] `D3` — Testler koddan önce ve spec'ten türetilerek yazıldı.
   - [ ] `D4` — Model eleştirmeni farklı aileden geliyor (yardımcı kanıt).
   - [ ] `D5` — Onaysız/eski MCP şeması kullanılmadı.

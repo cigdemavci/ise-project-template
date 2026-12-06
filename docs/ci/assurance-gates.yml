@@ -38,7 +38,7 @@ jobs:
       - name: Run test suite
         run: python3 -m unittest discover -s tests -v
 
-      - name: Risk classification, High-Risk Spec/GSN gate & Test-Diff lock (PR)
+      - name: Risk classification, High-Risk Spec/GSN gate, Secret/Dep/Mutation & Test-Diff lock (PR)
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -48,8 +48,17 @@ jobs:
           set -o pipefail
           FAILED=0
 
+          # Save machine-readable risk JSON for monthly classifier false-negative audit (v3.4)
+          python3 scripts/classify_risk.py --base "$BASE_SHA" --head "$HEAD_SHA" --json > risk-classification.json || true
+
           echo "## Risk–Kapı Sınıflandırması" >> "$GITHUB_STEP_SUMMARY"
           if ! python3 scripts/classify_risk.py --base "$BASE_SHA" --head "$HEAD_SHA" --enforce-high-risk 2>&1 | tee /tmp/risk_out.txt | tee -a "$GITHUB_STEP_SUMMARY"; then
+            FAILED=1
+          fi
+
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Secret İçerik Taraması (Gömülü Anahtar/Token)" >> "$GITHUB_STEP_SUMMARY"
+          if ! python3 scripts/scan_secret_content.py --base "$BASE_SHA" --head "$HEAD_SHA" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
             FAILED=1
           fi
 
@@ -67,8 +76,16 @@ jobs:
 
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "## Köken Trailer & Farklı Aile (D4)" >> "$GITHUB_STEP_SUMMARY"
-          if ! python3 scripts/verify_provenance_trailer.py --base "$BASE_SHA" --head "$HEAD_SHA" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+          if ! python3 scripts/verify_provenance_trailer.py --base "$BASE_SHA" --head "$HEAD_SHA" --pr-body-env PR_BODY 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
             FAILED=1
+          fi
+
+          if grep -Eq "^Risk Düzeyi: (MEDIUM|HIGH)" /tmp/risk_out.txt; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "## Diff Tabanlı Mutation Testi (Sn2 / D2)" >> "$GITHUB_STEP_SUMMARY"
+            if ! python3 scripts/run_diff_mutation.py --base "$BASE_SHA" --head "$HEAD_SHA" --threshold 0.80 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+              FAILED=1
+            fi
           fi
 
           if grep -q "^Risk Düzeyi: HIGH" /tmp/risk_out.txt; then
@@ -84,3 +101,11 @@ jobs:
           python3 scripts/check_cumulative_drift.py --days 14 --threshold 0.35 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || true
 
           exit "$FAILED"
+
+      - name: Upload risk classification artifact (v3.4 classifier audit)
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: risk-classification-pr-${{ github.event.pull_request.number }}
+          path: risk-classification.json
+          if-no-files-found: ignore

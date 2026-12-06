@@ -1,0 +1,70 @@
+# Scheduled Governance Audits (v3.4 — Weekly Cumulative Drift + Monthly Classifier Self-Audit)
+# Copy to `.github/workflows/scheduled-audits.yml` to activate automated governance sampling.
+
+name: Scheduled Governance Audits (Drift & Classifier FN Sampling)
+
+on:
+  schedule:
+    # Weekly Monday 08:00 UTC — cumulative AI architectural drift check (Quick Reference Card, p.2)
+    - cron: "0 8 * * 1"
+    # Monthly 1st day 09:00 UTC — low-risk PR sampling for classifier false-negative audit (p.2)
+    - cron: "0 9 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  cumulative-drift:
+    name: Haftalık Kümülatif Sürüklenme Denetimi (14 Gün / %35)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run 14-day cumulative drift check
+        id: drift
+        run: |
+          python3 scripts/check_cumulative_drift.py --days 14 --threshold 0.35 --json > drift.json
+          python3 scripts/check_cumulative_drift.py --days 14 --threshold 0.35 | tee drift.md
+          FLAGGED=$(python3 -c "import json; d=json.load(open('drift.json')); print(len(d['flagged_modules']))")
+          echo "flagged=$FLAGGED" >> "$GITHUB_OUTPUT"
+      - name: Open architectural review issue if drift threshold exceeded
+        if: steps.drift.outputs.flagged != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue create \
+            --title "⚠️ Kümülatif AI Sürüklenmesi — Zorunlu Mimari İnceleme" \
+            --body-file drift.md
+
+  classifier-self-audit:
+    name: Aylık Sınıflandırıcı Yanlış-Negatif (FN) Örneklem Denetimi
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 9 1 * *'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sample merged PRs for human re-classification
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SAMPLE=$(gh pr list --state merged --limit 20 --json number,title,mergedAt,url \
+            --jq '.[:5] | map("- [ ] PR #\(.number): \(.title) (\(.url))") | join("\n")')
+          if [ -n "$SAMPLE" ]; then
+            cat <<EOF > audit_issue.md
+          ## Aylık Risk Sınıflandırıcısı Denetimi (v3.4 — Yanlış Negatif Oranı)
+
+          Aşağıdaki birleştirilmiş PR örneklemini **insan gözüyle yeniden sınıflandırın** ve
+          sonucu \`docs/metrics/classifier-audit.csv\` dosyasına işleyin:
+
+          $SAMPLE
+          EOF
+            gh issue create \
+              --title "🔍 Aylık Risk Sınıflandırıcısı Denetimi (FN Örneklemi)" \
+              --body-file audit_issue.md
+          fi

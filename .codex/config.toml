@@ -1,0 +1,13 @@
+# OpenAI Codex CLI Project Configuration (Appendix D, p.23)
+# Note: Codex only loads `.codex/config.toml` after the workspace is marked trusted.
+# Organization-wide mandatory restrictions belong in `/etc/codex/requirements.toml`:
+#   allowed_approval_policies = ["on-request"]
+#   allowed_sandbox_modes = ["read-only", "workspace-write"]
+
+# Default (Low Risk): workspace-write with outbound network disabled.
+# For Medium Risk tasks, switch to: sandbox_mode = "read-only"
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"
+
+[sandbox_workspace_write]
+network_access = false
