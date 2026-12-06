@@ -19,3 +19,4 @@ class TestPassPowerKContract(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+# temporary negative CI verification probe (will be closed without merge)
