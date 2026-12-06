@@ -1,6 +1,6 @@
 @AGENTS.md
 
-## Google Antigravity Kuralları (Ek E)
+## Google Antigravity Kuralları (Ek F)
 
 - Yüksek riskli dizinlerde (`src/auth/`, `src/payments/`, `migrations/`, `.github/workflows/`, `.agents/hooks*`) kod yazmadan önce **Planning modu** ile uygulama planı üret ve insan onayı al.
 - `tests/contract/`, `tests/regression/` ve `tests/negative/` dizinlerine dokunma (`.agents/hooks.json` yerel korumadır; bağlayıcı karar CI'dadır).
