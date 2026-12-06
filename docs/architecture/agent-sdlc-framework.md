@@ -242,3 +242,111 @@ D3 ("testler koddan önce yazıldı") bir sıralama iddiasıdır. Commit zaman d
 - **Bu çerçeve**, agent'ın ürettiği değişikliğin anlamsal doğruluğunu güvenceye alır. Bunu riske göre şekil değiştiren bir pipeline ve kanıta dayalı bir argümanla (GSN ve defeater'lar) yapar.
 
 Karmaşıklık uyarısı: Yedi katman ve on beş kadar servis, küçük projeler için ağır olabilir. Çerçevenin kendisi de ölçülmeli. Hiç düşmeyen ya da sürekli yanlış alarm veren kapılar çıkarılmalı. Bu, kılavuzun "ölçmeden kalıcı hale getirme" ilkesinin çerçevenin kendisine uygulanmasıdır.
+
+---
+
+## 9. Literatürle ilişki
+
+Çerçevenin her katmanı literatürde var olan bir fikre dayanıyor. Aşağıdaki tablo hangi parçanın nereden geldiğini gösterir. Köşeli parantezdeki numaralar 11. bölümdeki kaynaklara karşılık gelir.
+
+| Çerçevedeki parça | Dayandığı çalışma | Not |
+|---|---|---|
+| Güven sınırı, "hata durumunda engelle" | Saltzer ve Schroeder [1]: *fail-safe defaults*, *complete mediation* | Yerel hook'lar tam aracılık sağlamaz; bu yüzden bağlayıcı karar CI'da |
+| PEP/PDP ayrımı | NIST SP 800-207 Zero Trust [2] | Hook ve CI = PEP, risk sınıflandırıcı ve politika = PDP |
+| Agent araç çağrısını çalışma anında kısıtlama | Progent [3], AgentSpec [4], CaMeL [5] | Bu çalışmalar tek bir agent oturumunu korur; çerçeve ise oturum dışındaki SDLC kapılarına odaklanır |
+| Prompt injection tehdidi (durdurma kriteri 4) | Greshake vd. [6], CaMeL [5] | CaMeL'in güvenilir/güvenilmez veri ayrımı kılavuzdaki "güvenilmeyen girdi okunan oturumda yazma yetkisi" kuralının biçimsel karşılığı |
+| GSN ile güvence argümanı | Kelly ve Weaver [7], GSN Standardı v3 [8] | |
+| Defeater'lar (D1–D5) | Assurance 2.0 [9], [10] | Çerçeve defeater'ları otomatik kapılara bağlıyor; Assurance 2.0 bunu insan değerlendirmesi olarak tarif eder |
+| Yapay zekâ sistemleri için güvence argümanı | Clymer vd. [11], AMLAS [12] | Bu çalışmalar modelin kendisinin güvenliğini argümanlar; çerçeve modelin ürettiği kodu argümanlar |
+| Bağımsız doğrulama, model çeşitliliği | Knight ve Leveson [13], Kim vd. [14] | [14], farklı sağlayıcıların modellerinde bile hataların güçlü biçimde korelasyonlu olduğunu gösteriyor. Bu, "farklı model ailesi = çeşitlilik, bağımsızlık değil" ayrımını destekliyor |
+| Aynı model ile inceleme yalnızca yardımcı kanıt | Panickssery vd. [15], Zheng vd. [16] | Değerlendirici modeller kendi çıktılarını tanıyıp kayırıyor |
+| Mutation testi kapısı | Jia ve Harman [17], Petrović vd. [18], Foster vd. [19] | Google ve Meta mutation testini diff'e sınırlı ve endüstriyel ölçekte uyguluyor; [19] eşdeğer mutantları LLM ile ayıklıyor (D2 ile doğrudan ilgili) |
+| Kilitli testler, test zayıflatma yasağı | ImpossibleBench [20] | Agent'lar spec ile test çeliştiğinde testi "aşma" eğiliminde; kilitli test dizinlerinin ampirik gerekçesi |
+| pass@k ve pass^k | Chen vd. [21], Yao vd. τ-bench [22] | |
+| Slopsquatting kapısı | Spracklen vd. [23] | |
+| Köken (provenance) ve imza | in-toto [24], Sigstore [25], SLSA [26] | |
+| Agent'lı PR'ların ampirik durumu | AIDev [27], [28] | AIDev, Claude Code PR'larını `Co-Authored-By: Claude` satırından tespit ediyor. Bu, köken trailer'larının araştırmada sinyal olarak kullanıldığını ama geliştirici beyanı olduğunu gösteriyor |
+| Agentic SE'nin kavramsal çerçevesi | Hassan vd. SASE [29] | |
+| Risk temelli test ve süreç | Felderer ve Schieferdecker [30] | Risk matrisi bu taksonominin agent bağlamına uyarlaması |
+| Sistem teorisi temelli güvenlik | Leveson STAMP [31] | Kontrol döngüsü ve "kontrol eden kontrol edilenden ayrı" fikri (6.1) |
+| Nedensel sıralama (6.3) | Lamport [32] | |
+| Safety / liveness (6.2) | Alpern ve Schneider [33] | |
+| Bizans hatası yapan agent | Lamport, Shostak ve Pease [34] | |
+| Anti-entropi (zamanlanmış denetim) | Demers vd. [35] | |
+| Event sourcing | Fowler [36] | |
+| CI/CD, ölçüm | Humble ve Farley [37], Forsgren vd. [38], Beyer vd. SRE [39] | |
+
+---
+
+## 10. Literatürden farklılaşma: kısa not
+
+**Ne farklı?** Literatürdeki çalışmalar üç ayrı adada duruyor:
+
+1. **Agent çalışma anı güvenliği** (Progent, AgentSpec, CaMeL): tek bir oturumda hangi aracın çağrılabileceğini kısıtlar.
+2. **Tedarik zinciri bütünlüğü** (SLSA, in-toto, Sigstore): yapının kimden ve nasıl geldiğini kanıtlar, kodun doğru olup olmadığını söylemez.
+3. **Güvence argümanları** (GSN, Assurance 2.0, AI safety case'leri): elle hazırlanan, genelde sertifikasyon için yazılan belgelerdir.
+
+Bu çerçeve üçünü tek bir PR yaşam döngüsünde birleştiriyor. Defeater'ları çalıştırılabilir kapılara bağlıyor, kapı sıkılığını riske göre değiştiriyor ve korelasyonlu hata bulgusunu (Knight ve Leveson, Kim vd.) "bağlam bağımsızlığı / model çeşitliliği" ayrımıyla süreç kuralına dönüştürüyor. Bildiğim kadarıyla bu birleşimi bir uygulama şablonuyla birlikte sunan bir çalışma yok.
+
+**Avantajlar**
+
+- **Uygulanabilir:** Kavramlar çalışan betiklere ve CI kapılarına dönüştürülmüş; okuyan kişi doğrudan kopyalayabilir.
+- **Araçtan bağımsız:** Aynı politika Claude Code, Codex, Antigravity, Cursor ve Copilot için ayrı ayrı uygulanmış.
+- **Kanıta dayalı:** Her kapının bir defeater'a veya ampirik bulguya bağlanması, "neden bu kontrol var?" sorusuna cevap veriyor.
+- **Orantılı:** Düşük riskli değişikliklere ağır süreç yüklemiyor.
+- **Dürüst sınırlar:** CLAUDE.md'nin talimat olduğu, aynı modelle incelemenin yardımcı kanıt olduğu, trailer'ın beyan olduğu açıkça yazılı.
+
+**Dezavantajlar**
+
+- **Ampirik doğrulama yok:** Kapıların gerçekten hata yakaladığına dair ölçüm henüz yok; Ek H verisi sentetik. Literatürdeki çalışmalar (ImpossibleBench, AIDev, Meta ACH) büyük veriyle ölçüm yapıyor.
+- **Biçimsel garanti yok:** CaMeL veya Progent'ten farklı olarak, sağlanan güvenlik bir ispatla değil kapıların toplamıyla elde ediliyor. Kapıların kendisi de aşılabiliyor (6.1).
+- **Risk sınıflandırıcı sezgisel:** Yol ve anahtar kelime temelli. Felderer'in taksonomisindeki olasılık ve etki tahminleri yok.
+- **Köken zayıf:** Trailer'lar geliştirici beyanı. in-toto/SLSA düzeyinde imzalı bir zincir değil.
+- **Maliyet ve sürtünme:** Yedi katman küçük ekipler için ağır. Sürtünmenin geliştirici davranışına etkisi ölçülmedi.
+- **Güncellik riski:** Agent araçlarının yapılandırma şemaları hızlı değişiyor; araç özel kısım sık bakım istiyor.
+
+**Önerilen araştırma sorusu:** "Riske uyarlanmış kapılar, agent'lı PR'larda geri dönüşü (revert) ve üretim hatasını, kapısız bir taban çizgisine göre ne kadar azaltıyor?" AIDev veri seti ve ImpossibleBench bu sorunun karşılaştırma tabanı olabilir.
+
+---
+
+## 11. Kaynaklar
+
+1. J. H. Saltzer, M. D. Schroeder. "The Protection of Information in Computer Systems." *Proceedings of the IEEE*, 63(9), 1975.
+2. S. Rose, O. Borchert, S. Mitchell, S. Connelly. *Zero Trust Architecture.* NIST SP 800-207, 2020.
+3. T. Shi vd. "Progent: Programmable Privilege Control for LLM Agents." arXiv:2504.11703, 2025.
+4. H. Wang, C. M. Poskitt, J. Sun. "AgentSpec: Customizable Runtime Enforcement for Safe and Reliable LLM Agents." arXiv:2503.18666, 2025 (ICSE 2026).
+5. E. Debenedetti vd. "Defeating Prompt Injections by Design." arXiv:2503.18813, 2025.
+6. K. Greshake vd. "Not What You've Signed Up For: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection." *AISec Workshop*, 2023.
+7. T. Kelly, R. Weaver. "The Goal Structuring Notation – A Safety Argument Notation." *DSN Workshop on Assurance Cases*, 2004.
+8. Assurance Case Working Group. *Goal Structuring Notation Community Standard, Version 3.* SCSC-141C, 2021.
+9. R. Bloomfield, J. Rushby. "Assurance 2.0: A Manifesto." arXiv:2004.10474, 2020.
+10. R. Bloomfield, K. Netkachova, J. Rushby. "Defeaters and Eliminative Argumentation in Assurance 2.0." arXiv:2405.15800, 2024.
+11. J. Clymer, N. Gabrieli, D. Krueger, T. Larsen. "Safety Cases: How to Justify the Safety of Advanced AI Systems." arXiv:2403.10462, 2024.
+12. R. Hawkins vd. "Guidance on the Assurance of Machine Learning in Autonomous Systems (AMLAS)." arXiv:2102.01564, 2021.
+13. J. C. Knight, N. G. Leveson. "An Experimental Evaluation of the Assumption of Independence in Multiversion Programming." *IEEE TSE*, SE-12(1), 1986.
+14. E. Kim, A. Garg, K. Peng, N. Garg. "Correlated Errors in Large Language Models." *ICML 2025*, PMLR 267. arXiv:2506.07962.
+15. A. Panickssery, S. R. Bowman, S. Feng. "LLM Evaluators Recognize and Favor Their Own Generations." *NeurIPS 2024*. arXiv:2404.13076.
+16. L. Zheng vd. "Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena." *NeurIPS 2023 Datasets and Benchmarks*.
+17. Y. Jia, M. Harman. "An Analysis and Survey of the Development of Mutation Testing." *IEEE TSE*, 37(5), 2011.
+18. G. Petrović, M. Ivanković, G. Fraser, R. Just. "Practical Mutation Testing at Scale: A View from Google." *IEEE TSE*, 2022. arXiv:2102.11378.
+19. C. Foster vd. "Mutation-Guided LLM-based Test Generation at Meta." *FSE 2025 Industry Track*. arXiv:2501.12862.
+20. Z. Zhong, A. Raghunathan, N. Carlini. "ImpossibleBench: Measuring LLMs' Propensity of Exploiting Test Cases." arXiv:2510.20270, 2025 (ICLR 2026).
+21. M. Chen vd. "Evaluating Large Language Models Trained on Code." arXiv:2107.03374, 2021.
+22. S. Yao, N. Shinn, P. Razavi, K. Narasimhan. "τ-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains." *ICLR 2025*. arXiv:2406.12045.
+23. J. Spracklen vd. "We Have a Package for You! A Comprehensive Analysis of Package Hallucinations by Code Generating LLMs." *USENIX Security 2025*.
+24. S. Torres-Arias, H. Afzali, T. K. Kuppusamy, R. Curtmola, J. Cappos. "in-toto: Providing Farm-to-Table Guarantees for Bits and Bytes." *USENIX Security 2019*.
+25. Z. Newman, J. S. Meyers, S. Torres-Arias. "Sigstore: Software Signing for Everybody." *ACM CCS 2022*.
+26. OpenSSF. *Supply-chain Levels for Software Artifacts (SLSA) v1.0.* https://slsa.dev, 2023.
+27. H. Li, H. Zhang, A. E. Hassan. "The Rise of AI Teammates in Software Engineering (SE) 3.0: How Autonomous Coding Agents Are Reshaping Software Engineering." arXiv:2507.15003, 2025.
+28. H. Li, H. Zhang, A. E. Hassan. "AIDev: Studying AI Coding Agents on GitHub." arXiv:2602.09185, 2026.
+29. A. E. Hassan vd. "Agentic Software Engineering: Foundational Pillars and a Research Roadmap." arXiv:2509.06216, 2025.
+30. M. Felderer, I. Schieferdecker. "A Taxonomy of Risk-Based Testing." *STTT*, 16(5), 2014.
+31. N. G. Leveson. *Engineering a Safer World: Systems Thinking Applied to Safety.* MIT Press, 2011.
+32. L. Lamport. "Time, Clocks, and the Ordering of Events in a Distributed System." *CACM*, 21(7), 1978.
+33. B. Alpern, F. B. Schneider. "Defining Liveness." *Information Processing Letters*, 21(4), 1985.
+34. L. Lamport, R. Shostak, M. Pease. "The Byzantine Generals Problem." *ACM TOPLAS*, 4(3), 1982.
+35. A. Demers vd. "Epidemic Algorithms for Replicated Database Maintenance." *PODC 1987*.
+36. M. Fowler. "Event Sourcing." martinfowler.com, 2005.
+37. J. Humble, D. Farley. *Continuous Delivery.* Addison-Wesley, 2010.
+38. N. Forsgren, J. Humble, G. Kim. *Accelerate.* IT Revolution, 2018.
+39. B. Beyer, C. Jones, J. Petoff, N. R. Murphy (ed.). *Site Reliability Engineering.* O'Reilly, 2016.
