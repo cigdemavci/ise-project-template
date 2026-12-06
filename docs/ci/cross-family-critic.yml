@@ -1,13 +1,12 @@
-# Appendix H — Experimental Cross-Family Critic Harness (Read-Only, p.28-29)
-# Copy to `.github/workflows/cross-family-critic.yml` to activate on High-Risk PRs.
-#
-# Enforces all 4 Appendix H security boundaries:
-#   1. Read-only codebase access (contents: read) — CANNOT push, approve, or merge.
-#   2. Posts only a structured JSON/Markdown advisory comment (Sn4 supporting evidence).
-#   3. Verifies producer Model-ID family != critic model family (Defeater D4).
-#   4. Output is NEVER forwarded as instructions to another agent.
+# Appendix H — Experimental Cross-Family Critic Harness Blueprint (Read-Only, p.28-29)
+# Şablon / Blueprint: `.github/workflows/cross-family-critic.yml` konumuna kopyalanıp
+# gerçek farklı-aile eleştirmen çağrısı eklendiğinde, aşağıdaki ayarlar şu 4 sınırı sağlar:
+#   1. Salt-okunur kod erişimi (`contents: read`) — push, approve veya merge yapamaz.
+#   2. Yalnızca yapılandırılmış JSON/Markdown yorumu yazar (`Sn4` yardımcı kanıt).
+#   3. Üretici `Model-ID` ailesi ile eleştirmen ailesinin farklı olmasını doğrular (`D4`).
+#   4. Çıktı başka bir agent'a talimat olarak aktarılmaz.
 
-name: Cross-Family Critic (Appendix H — Advisory Sn4)
+name: Cross-Family Critic (Appendix H — Advisory Sn4 Blueprint)
 
 on:
   pull_request:
@@ -20,7 +19,7 @@ permissions:
 
 jobs:
   cross-family-review:
-    name: Salt-Okunur Farklı Aile Eleştirmen (Sn4 Yardımcı Kanıt)
+    name: Salt-Okunur Farklı Aile Eleştirmen Şablonu (Sn4 Yardımcı Kanıt)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository (read-only)
@@ -33,7 +32,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Verify producer model family and prepare read-only diff payload
+      - name: Verify producer model family (D4) and prepare read-only diff payload
         id: prep
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -43,7 +42,7 @@ jobs:
           set -o pipefail
           PRODUCER_LINE=$(git log -n 1 --format=%B "$HEAD_SHA" | grep -i "^Model-ID:" | head -n 1 || true)
           echo "producer_line=$PRODUCER_LINE" >> "$GITHUB_OUTPUT"
-          python3 scripts/verify_provenance_trailer.py --base "$BASE_SHA" --head "$HEAD_SHA" || true
+          python3 scripts/verify_provenance_trailer.py --base "$BASE_SHA" --head "$HEAD_SHA"
           git diff --no-renames "$BASE_SHA...$HEAD_SHA" > /tmp/pr_diff.patch
           echo "Diff hazırlığı tamamlandı (satır sayısı: $(wc -l < /tmp/pr_diff.patch))."
 

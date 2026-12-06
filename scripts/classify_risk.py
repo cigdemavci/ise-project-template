@@ -25,14 +25,18 @@ GOVERNANCE_PREFIXES = (
     ".github/",
     ".agents/",
     ".claude/",
+    ".codex/",
+    ".githooks/",
+    "scripts/",
+    "docs/policy/",
+    "docs/ci/",
+    "docs/adr/",
 )
 
 GOVERNANCE_FILES = {
     "AGENTS.md",
     "CLAUDE.md",
     "GEMINI.md",
-    "scripts/classify_risk.py",
-    "scripts/check_test_lock.py",
 }
 
 HIGH_RISK_PREFIXES = (

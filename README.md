@@ -39,10 +39,10 @@ Bu şablon depo, laboratuvar altındaki tüm öğrenci ve araştırma projeleri 
    - *Require review from Code Owners* (`CODEOWNERS` tek başına bağlayıcı değildir)
    - *Require status checks to pass* → `Deterministik CI, Risk Sınıflandırma ve Test Kilidi`
    - **Meşru kilitli test güncelleme yolu (Bypass List):** Kilitli test dizini değiştiğinde CI her zaman kırmızıya düşer (etiketle kilit açma bilerek kapalıdır). Gereksinim gerçekten değiştiğinde kilitli testi güncelleyebilmek için GitHub Ruleset **Bypass list** içine yalnızca lab sorumlusunu/danışmanı (asla öğrenciyi veya agent'ı değil) ekleyin; kilitli test PR'ı CODEOWNERS incelemesinden sonra sorumlu tarafından bypass ile birleştirilir.
-   - **Not (Beyan, İmza ve Kanıt Sınırı — v3.4):** `D1` (`check_test_lock.py`), `D2` (`run_diff_mutation.py` + `docs/policy/excluded-mutants.md`), `D3` (`check_commit_order.py`) ve `D4` (`verify_provenance_trailer.py`) deterministik kontrol edilir. Kriptografik commit imzası (`gitsign`) **kaydı kimin attığını ve sonradan değişmediğini kanıtlar, içindeki beyanın doğruluğunu kanıtlamaz** (beyanın doğruluğu harness güvenilirliğine ve insan/CODEOWNERS incelemesine bağlıdır).
+   - **Not (Beyan, İmza ve Geçiş Süreci — v3.4):** `D1` (`check_test_lock.py`), `D2` (`run_diff_mutation.py` + `docs/adr/ADR-001-mutation-threshold.md` + `docs/policy/excluded-mutants.md`), `D3` (`check_commit_order.py`) ve `D4` (`verify_provenance_trailer.py`) deterministik kontrol edilir. `.githooks/prepare-commit-msg` (ortam değişkenli trailer) ve imzasız CI kontrolü **ilk 30 gün için geçiş çözümüdür** (geliştirici beyanıdır); tam kriptografik köken kanıtı için Sigstore `gitsign` kurup CI'da `--require-signed` etkinleştirin. Ayrıca kriptografik imza **kaydı kimin attığını ve sonradan değişmediğini kanıtlar, içindeki beyanın doğruluğunu kanıtlamaz** (harness güvenilirliği ve insan/CODEOWNERS incelemesi esastır).
 4. **Yerel testleri ve kurulum testini çalıştırın:**
    ```bash
-   python3 -m unittest discover -s tests -v   # 45/45 OK
+   python3 -m unittest discover -s tests -v   # 49/49 OK
    ```
    Ardından `docs/setup-smoke-test.md` içindeki 5 adımlı doğrulamayı yapın.
 5. **2–3. Hafta & Araştırma Komutları:**

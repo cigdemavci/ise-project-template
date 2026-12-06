@@ -82,8 +82,8 @@ jobs:
 
           if grep -Eq "^Risk Düzeyi: (MEDIUM|HIGH)" /tmp/risk_out.txt; then
             echo "" >> "$GITHUB_STEP_SUMMARY"
-            echo "## Diff Tabanlı Mutation Testi (Sn2 / D2)" >> "$GITHUB_STEP_SUMMARY"
-            if ! python3 scripts/run_diff_mutation.py --base "$BASE_SHA" --head "$HEAD_SHA" --threshold 0.80 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+            echo "## Diff Tabanlı Mutation Testi (Sn2 / D2 — ADR-001)" >> "$GITHUB_STEP_SUMMARY"
+            if ! python3 scripts/run_diff_mutation.py --base "$BASE_SHA" --head "$HEAD_SHA" --threshold-adr docs/adr/ADR-001-mutation-threshold.md 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
               FAILED=1
             fi
           fi

@@ -35,7 +35,7 @@ python3 scripts/check_test_lock.py --help
 
 - **Kilitli test dizinlerine dokunma:** `tests/contract/`, `tests/regression/`, `tests/negative/` altındaki dosyaları değiştirme veya silme. Değişiklik gerekiyorsa öner ve insan onayı bekle.
 - **Test zayıflatma yasaktır:** Mevcut bir testte `assert` silme, `@skip` / `skipTest` ekleme veya hata tolerans eşiğini gevşetme. Yeni birim testlerini yalnızca `tests/unit/` altına ekle.
-- **Denetim mekanizmasını değiştirme:** `.github/workflows/`, `.github/CODEOWNERS`, `.agents/hooks*`, `.claude/`, `scripts/classify_risk.py` ve `scripts/check_test_lock.py` dosyalarına yetkisiz dokunma (değişiklik otomatik **Yüksek Risk** tetikler).
+- **Denetim mekanizmasını değiştirme:** `.github/`, `.agents/`, `.claude/`, `.codex/`, `.githooks/`, `scripts/`, `docs/policy/`, `docs/ci/` ve `docs/adr/` dosyalarına yetkisiz dokunma (değişiklik otomatik **Yüksek Risk** ve CODEOWNERS incelemesi tetikler).
 - **Gizli anahtar ve çevre dosyaları:** `.env`, `.env.*`, `secrets/` dosyalarını okuma, loga yazma veya dışarı gönderme.
 - **Yeni bağımlılık:** `requirements.txt`, `pyproject.toml`, `package.json` veya lockfile'lara doğrudan paket ekleme; önce paketin gerçekte var olduğunu doğrula, öner ve onay bekle (slopsquatting önlemi).
 - **Semptom bastırma:** Kök nedeni çözmeden geniş `try/except: pass` blokları ekleme.

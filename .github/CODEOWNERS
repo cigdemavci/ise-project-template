@@ -7,11 +7,14 @@
 /.github/                     @cigdemavci
 /.agents/                     @cigdemavci
 /.claude/                     @cigdemavci
+/.codex/                      @cigdemavci
+/.githooks/                   @cigdemavci
 /AGENTS.md                    @cigdemavci
 /CLAUDE.md                    @cigdemavci
 /GEMINI.md                    @cigdemavci
-/scripts/classify_risk.py     @cigdemavci
-/scripts/check_test_lock.py   @cigdemavci
+/scripts/                     @cigdemavci
+/docs/policy/                 @cigdemavci
+/docs/ci/                     @cigdemavci
 
 # Kilitli test dizinleri (sözleşme, regresyon, negatif testler)
 /tests/contract/              @cigdemavci

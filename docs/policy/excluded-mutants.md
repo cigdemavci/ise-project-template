@@ -5,4 +5,4 @@
 
 | Mutant Kimliği (`dosya:satır:operatör`) | Eşdeğerlik Gerekçesi | İnceleyen (İnsan) | Tarih |
 | :--- | :--- | :--- | :--- |
-| *(Örnek — etkin değil: `src/foo.py:12:Lt->LtE`)* | *(Örnek: Giriş tamsayı ve üst sınır önceki kapıda doğrulanıyor)* | `@danisman` | `YYYY-MM-DD` |
+| *(Örnek — etkin değil: src/foo.py:12:Lt->LtE)* | *(Örnek: Giriş tamsayı ve üst sınır önceki kapıda doğrulanıyor)* | @danisman | YYYY-MM-DD |

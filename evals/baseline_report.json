@@ -1,4 +1,6 @@
 {
+  "measurement_type": "deterministic_harness_smoke_not_llm_agent",
+  "warning": "Bu dosya yerel deterministik eval koşucusunun kurulum doğrulamasıdır; gerçek bir LLM/agent pass^k ölçümü değildir.",
   "model_id": "local-baseline",
   "context_ref": "AGENTS.md",
   "k": 3,

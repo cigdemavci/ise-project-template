@@ -68,9 +68,25 @@ def load_excluded_mutants(path: str) -> Set[str]:
     excluded: Set[str] = set()
     with open(path, "r", encoding="utf-8") as f:
         for line in f:
+            low = line.lower()
+            if "örnek" in low or "example" in low or "etkin değil" in low:
+                continue
             for token in re.findall(r"`([^`]+:\d+:[^`]+)`", line):
                 excluded.add(token.strip())
     return excluded
+
+
+def load_threshold_from_adr(adr_path: str, default: float = 0.80) -> float:
+    """Parse `Mutation-Threshold: 0.80` from an ADR markdown document."""
+    if not adr_path or not os.path.exists(adr_path):
+        return default
+    with open(adr_path, "r", encoding="utf-8") as f:
+        text = f.read()
+    m = re.search(r"Mutation-Threshold\s*[:*` ]+([0-9]+(?:\.[0-9]+)?)", text, flags=re.IGNORECASE)
+    if not m:
+        return default
+    val = float(m.group(1))
+    return val / 100.0 if val > 1.0 else val
 
 
 def generate_mutants(source: str, file_path: str, target_lines: Set[int] | None = None) -> List[Tuple[str, str]]:
@@ -160,12 +176,15 @@ def main() -> int:
     parser.add_argument("--base", default=None)
     parser.add_argument("--head", default=None)
     parser.add_argument("--files", nargs="*", default=None, help="Explicit src/*.py files to mutate (all lines).")
-    parser.add_argument("--threshold", type=float, default=0.80)
+    parser.add_argument("--threshold", type=float, default=None)
+    parser.add_argument("--threshold-adr", default="docs/adr/ADR-001-mutation-threshold.md")
     parser.add_argument("--excluded", default="docs/policy/excluded-mutants.md")
     parser.add_argument("--cwd", default=".")
     args = parser.parse_args()
 
     cwd = os.path.abspath(args.cwd)
+    adr_path = args.threshold_adr if os.path.isabs(args.threshold_adr) else os.path.join(cwd, args.threshold_adr)
+    threshold = args.threshold if args.threshold is not None else load_threshold_from_adr(adr_path, default=0.80)
     target_map: Dict[str, Set[int] | None] = {}
 
     if args.files:
@@ -206,7 +225,7 @@ def main() -> int:
     score = (total_killed / total_eval) if total_eval > 0 else 1.0
     print(
         f"Diff Tabanlı Mutation Testi (Sn2): {total_killed}/{total_eval} mutant öldürüldü "
-        f"(Skor: %{score * 100:.1f} · Eşik: %{args.threshold * 100:.0f})"
+        f"(Skor: %{score * 100:.1f} · ADR Eşiği: %{threshold * 100:.0f})"
     )
     if all_excluded:
         print(f"- İnsan onaylı dışlanan mutant sayısı (D2): {len(all_excluded)}")
@@ -215,7 +234,7 @@ def main() -> int:
         for s in all_survived:
             print(f"  - `{s}`")
 
-    return 0 if score >= args.threshold else 1
+    return 0 if score >= threshold else 1
 
 
 if __name__ == "__main__":

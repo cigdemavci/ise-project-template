@@ -7,6 +7,8 @@ Implements the Google Antigravity hooks.json PreToolUse JSON stdin/stdout contra
 - Fails closed (returns decision="deny") if stdin JSON or target path cannot be parsed.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import posixpath
@@ -29,6 +31,7 @@ WRITE_TOOLS = {
 SHELL_LOCKED_PATH_RE = re.compile(r"(^|[\s'\"/])tests/(contract|regression|negative)(/|\b)")
 SHELL_MUTATE_RE = re.compile(r"\b(sed|rm|mv|cp|tee|truncate|perl|awk|python3?|bash|sh)\b|>{1,2}")
 SHELL_SECRET_RE = re.compile(r"(^|[\s'\"/=])(\.env(\.[A-Za-z0-9_.-]+)?|secrets/[^\s'\"]*)(\s|$|['\"])")
+SHELL_CHAIN_RE = re.compile(r"(&&|\|\||[;|\n`]|(\$\())")
 
 
 def emit(decision: str, reason: str = "") -> None:
@@ -69,10 +72,11 @@ def inspect_shell_command(cmd: str) -> str | None:
     if SHELL_SECRET_RE.search(cmd):
         return "Komut .env veya secrets/ yoluna erişiyor; yerel hook ile engellendi (B1)."
     if SHELL_LOCKED_PATH_RE.search(cmd) and SHELL_MUTATE_RE.search(cmd):
-        # Allow pure unittest discovery / execution commands on tests/
-        stripped = cmd.strip()
-        if re.match(r"^(python3?|pytest)\s+(-m\s+unittest\b|\S*pytest\b)", stripped):
-            return None
+        # Never allow-list commands containing shell chaining, pipes, subshells, or redirection
+        if not SHELL_CHAIN_RE.search(cmd) and ">" not in cmd:
+            stripped = cmd.strip()
+            if re.match(r"^(python3?\s+-m\s+(unittest|pytest)\b|pytest\b)", stripped):
+                return None
         return "Komut kilitli test dizinine yazma/değiştirme girişimi içeriyor; yerel hook ile engellendi (B2)."
     return None
 

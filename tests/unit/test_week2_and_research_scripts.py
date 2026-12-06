@@ -320,6 +320,51 @@ class TestV34Gates(unittest.TestCase):
         self.assertEqual(run_cmd("sed -i 's/1/2/' tests/contract/test_contract_example.py")["decision"], "deny")
         self.assertEqual(run_cmd("cat nested/.env")["decision"], "deny")
         self.assertEqual(run_cmd("python3 -m unittest discover -s tests -v")["decision"], "allow")
+        self.assertEqual(run_cmd("python3 -m pytest tests/negative/")["decision"], "allow")
+        self.assertEqual(
+            run_cmd("python3 -m unittest tests/contract/test_contract_example.py && rm -rf tests/contract")["decision"],
+            "deny",
+        )
+        self.assertEqual(
+            run_cmd("python3 -m pytest tests/negative/ ; echo x > tests/negative/a.py")["decision"],
+            "deny",
+        )
+
+    def test_all_governance_scripts_and_policies_escalate_to_high_risk(self) -> None:
+        from scripts.classify_risk import classify_changes
+
+        protected_paths = [
+            "scripts/scan_secret_content.py",
+            "scripts/check_dependencies.py",
+            "docs/policy/excluded-mutants.md",
+            "docs/ci/assurance-gates.yml",
+            "docs/adr/ADR-001-mutation-threshold.md",
+            ".codex/config.toml",
+            ".githooks/prepare-commit-msg",
+        ]
+        for path in protected_paths:
+            res = classify_changes([path], {path: []})
+            self.assertEqual(res["risk_level"], "high", msg=f"{path} must escalate to high risk")
+
+    def test_shipped_excluded_mutants_has_zero_active_exclusions(self) -> None:
+        from scripts.run_diff_mutation import load_excluded_mutants
+
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        excl = load_excluded_mutants(os.path.join(repo_root, "docs", "policy", "excluded-mutants.md"))
+        self.assertEqual(excl, set())
+
+    def test_adr_001_mutation_threshold_loads_correctly(self) -> None:
+        from scripts.run_diff_mutation import load_threshold_from_adr
+
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        threshold = load_threshold_from_adr(os.path.join(repo_root, "docs", "adr", "ADR-001-mutation-threshold.md"))
+        self.assertEqual(threshold, 0.80)
+
+    def test_antigravity_hook_uses_future_annotations_for_python39_compat(self) -> None:
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        with open(os.path.join(repo_root, ".agents", "hooks", "guard_pre_tool.py"), encoding="utf-8") as f:
+            hook_src = f.read()
+        self.assertIn("from __future__ import annotations", hook_src)
 
 
 if __name__ == "__main__":
