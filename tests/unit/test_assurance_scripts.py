@@ -162,6 +162,67 @@ class TestClaudePreToolHook(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertIn("Kilitli test dizini", proc.stderr)
 
+    def test_macos_bsd_realpath_allows_normal_file_and_blocks_traversal(self) -> None:
+        import shutil
+        import tempfile
+
+        fake_bin = tempfile.mkdtemp(prefix="ise-fake-macos-bin-")
+        self.addCleanup(lambda: shutil.rmtree(fake_bin, ignore_errors=True))
+        fake_realpath = os.path.join(fake_bin, "realpath")
+        with open(fake_realpath, "w", encoding="utf-8") as f:
+            f.write("#!/usr/bin/env bash\necho 'realpath: illegal option -- m' >&2\nexit 1\n")
+        os.chmod(fake_realpath, 0o755)
+
+        env = os.environ.copy()
+        env["CLAUDE_PROJECT_DIR"] = REPO_ROOT
+        env["PATH"] = fake_bin + os.pathsep + env.get("PATH", "")
+
+        ok_proc = subprocess.run(
+            ["bash", self.CLAUDE_HOOK],
+            input=json.dumps({"tool_input": {"file_path": "src/example_module.py"}}),
+            text=True,
+            capture_output=True,
+            env=env,
+        )
+        self.assertEqual(ok_proc.returncode, 0, msg=ok_proc.stderr)
+
+        bad_proc = subprocess.run(
+            ["bash", self.CLAUDE_HOOK],
+            input=json.dumps({"tool_input": {"file_path": "tests/unit/../contract/x.py"}}),
+            text=True,
+            capture_output=True,
+            env=env,
+        )
+        self.assertEqual(bad_proc.returncode, 2)
+        self.assertIn("Kilitli test dizini", bad_proc.stderr)
+
+    def test_fails_closed_when_no_path_normalizer_available(self) -> None:
+        import shutil
+        import tempfile
+
+        fake_bin = tempfile.mkdtemp(prefix="ise-no-norm-bin-")
+        self.addCleanup(lambda: shutil.rmtree(fake_bin, ignore_errors=True))
+        fake_jq = os.path.join(fake_bin, "jq")
+        with open(fake_jq, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\necho 'src/example_module.py'\n")
+        os.chmod(fake_jq, 0o755)
+        fake_realpath = os.path.join(fake_bin, "realpath")
+        with open(fake_realpath, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\nexit 1\n")
+        os.chmod(fake_realpath, 0o755)
+
+        bash_bin = shutil.which("bash") or "/bin/bash"
+        env = {"CLAUDE_PROJECT_DIR": REPO_ROOT, "PATH": fake_bin}
+        proc = subprocess.run(
+            [bash_bin, self.CLAUDE_HOOK],
+            input=json.dumps({"tool_input": {"file_path": "src/example_module.py"}}),
+            text=True,
+            capture_output=True,
+            env=env,
+        )
+        self.assertEqual(proc.returncode, 2, msg=proc.stderr)
+        self.assertIn("yol normalize edilemedi", proc.stderr)
+
 
 class TestGitRegressionSecurityAudits(unittest.TestCase):
     """End-to-end git diff tests for verified bypasses caught in cross-family audit."""

@@ -32,8 +32,10 @@ Bu şablon depo, laboratuvar altındaki tüm öğrenci ve araştırma projeleri 
 2. `docs/ci/assurance-gates.yml` dosyasını **`.github/workflows/assurance-gates.yml`** konumuna kopyalayın ve `.github/CODEOWNERS` içindeki sorumlu GitHub kullanıcı adlarını kendi deponuza göre güncelleyin.
 3. **GitHub Branch Protection / Ruleset ayarını açın** (`main` dalı için):
    - *Require a pull request before merging*
-   - *Require review from Code Owners* (`CODEOWNERS` tek başına bağlayıcı değildir; kilitli test istisnaları etiketle değil, yalnızca bu incelemeyle onaylanır)
+   - *Require review from Code Owners* (`CODEOWNERS` tek başına bağlayıcı değildir)
    - *Require status checks to pass* → `Deterministik CI, Risk Sınıflandırma ve Test Kilidi`
+   - **Meşru kilitli test güncelleme yolu (Bypass List):** Kilitli test dizini değiştiğinde CI her zaman kırmızıya düşer (etiketle kilit açma bilerek kapalıdır). Gereksinim gerçekten değiştiğinde kilitli testi güncelleyebilmek için GitHub Ruleset **Bypass list** içine yalnızca lab sorumlusunu/danışmanı (asla öğrenciyi veya agent'ı değil) ekleyin; kilitli test PR'ı CODEOWNERS incelemesinden sonra sorumlu tarafından bypass ile birleştirilir.
+   - **Not (Beyan vs. Kanıt):** Yüksek riskli PR gövde kapısı (`--enforce-high-risk`), Spec/ADR referansının ve `D1–D5` kontrol listesinin eksiksiz doldurulmasını zorlar; yalnızca `D1` test-diff kilidiyle deterministik doğrulanır. Kılavuzdaki *"imzasız beyan kanıt değildir"* ilkesi gereği `D2–D5` maddelerinin gerçek kanıtı insan/CODEOWNERS incelemesiyle doğrulanır.
 4. **Yerel testleri ve kurulum testini çalıştırın:**
    ```bash
    python3 -m unittest discover -s tests -v

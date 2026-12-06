@@ -34,11 +34,15 @@ case "$FILE_PATH" in
   *) FILE_PATH="${CLAUDE_PROJECT_DIR:-$PWD}/$FILE_PATH" ;;
 esac
 
-if command -v realpath >/dev/null 2>&1; then
-  FILE_PATH=$(realpath -m "$FILE_PATH") || { echo "Yol normalize edilemedi; işlem engellendi." >&2; exit 2; }
-elif command -v python3 >/dev/null 2>&1; then
+if command -v python3 >/dev/null 2>&1; then
   FILE_PATH=$(python3 -c 'import posixpath, sys; print(posixpath.normpath(sys.argv[1].replace("\\", "/")))' "$FILE_PATH") \
-    || { echo "Yol normalize edilemedi; işlem engellendi." >&2; exit 2; }
+    || { echo "Yol normalize edilemedi; işlem engellendi (fail-closed)." >&2; exit 2; }
+elif command -v realpath >/dev/null 2>&1 && realpath -m / >/dev/null 2>&1; then
+  FILE_PATH=$(realpath -m "$FILE_PATH") \
+    || { echo "Yol normalize edilemedi; işlem engellendi (fail-closed)." >&2; exit 2; }
+else
+  echo "python3 veya GNU realpath -m bulunamadı; yol normalize edilemedi (fail-closed)." >&2
+  exit 2
 fi
 
 case "$FILE_PATH" in
