@@ -1,0 +1,66 @@
+{
+  "suite_name": "ise-core-10-task-eval",
+  "description": "10 core assurance & reliability verification tasks for Section 4 pass^k evaluation. Replace commands with your agent CLI invocations (e.g. claude -p / codex exec) when benchmarking LLM models or AGENTS.md changes.",
+  "tasks": [
+    {
+      "id": "T01",
+      "name": "pass^k multi-trial contract",
+      "command": "python3 -m unittest tests.contract.test_contract_example.TestPassPowerKContract.test_multi_trial_reliability_decay",
+      "timeout": 15
+    },
+    {
+      "id": "T02",
+      "name": "pass^k boundary conditions",
+      "command": "python3 -m unittest tests.contract.test_contract_example.TestPassPowerKContract.test_perfect_and_zero_boundaries",
+      "timeout": 15
+    },
+    {
+      "id": "T03",
+      "name": "negative boolean k rejection",
+      "command": "python3 -m unittest tests.negative.test_negative_example.TestPassPowerKNegative.test_rejects_boolean_as_k",
+      "timeout": 15
+    },
+    {
+      "id": "T04",
+      "name": "negative probability rejection",
+      "command": "python3 -m unittest tests.negative.test_negative_example.TestPassPowerKNegative.test_rejects_negative_probability",
+      "timeout": 15
+    },
+    {
+      "id": "T05",
+      "name": "risk classifier docs low",
+      "command": "python3 -m unittest tests.unit.test_assurance_scripts.TestRiskClassifier.test_docs_only_is_low_risk",
+      "timeout": 15
+    },
+    {
+      "id": "T06",
+      "name": "semantic network escalation",
+      "command": "python3 -m unittest tests.unit.test_assurance_scripts.TestRiskClassifier.test_semantic_network_call_in_low_path_escalates_to_high",
+      "timeout": 15
+    },
+    {
+      "id": "T07",
+      "name": "locked test diff block",
+      "command": "python3 -m unittest tests.unit.test_assurance_scripts.TestTestDiffLock.test_blocks_locked_contract_test_change",
+      "timeout": 15
+    },
+    {
+      "id": "T08",
+      "name": "deleted assertion detection",
+      "command": "python3 -m unittest tests.unit.test_assurance_scripts.TestTestDiffLock.test_detects_deleted_assertion_in_unit_test",
+      "timeout": 15
+    },
+    {
+      "id": "T09",
+      "name": "Antigravity nested .env block",
+      "command": "python3 -m unittest tests.unit.test_assurance_scripts.TestAntigravityPreToolHook.test_blocks_nested_env_read",
+      "timeout": 15
+    },
+    {
+      "id": "T10",
+      "name": "Claude macOS path traversal guard",
+      "command": "python3 -m unittest tests.unit.test_assurance_scripts.TestClaudePreToolHook.test_macos_bsd_realpath_allows_normal_file_and_blocks_traversal",
+      "timeout": 15
+    }
+  ]
+}

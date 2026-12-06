@@ -1,0 +1,11 @@
+# Approved Python packages for this project (Anti-Slopsquatting Allowlist — Section 1, p.4-5)
+# Every new dependency in requirements*.txt or pyproject.toml must be verified on PyPI
+# and added here via human-reviewed PR before CI allows installation.
+
+pytest
+hypothesis
+mutmut
+ruff
+mypy
+numpy
+scipy

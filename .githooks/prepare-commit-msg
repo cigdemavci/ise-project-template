@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Optional git prepare-commit-msg hook for Section 6 provenance trailers.
+# Activate once per clone via: git config core.hooksPath .githooks
+#
+# Usage when committing agent-assisted work:
+#   ISE_PROVENANCE=ai-generated \
+#   ISE_AGENT_HARNESS="google-antigravity@2.x" \
+#   ISE_MODEL_ID="google/gemini-4" \
+#   ISE_SPEC_REF="SPEC-001 / ADR-001" \
+#   ISE_VERIFICATION="human-negative-tests; critic=anthropic/claude" \
+#   git commit -S -m "feat: ..."
+
+COMMIT_MSG_FILE="$1"
+COMMIT_SOURCE="$2"
+
+# Skip merge/squash/amend commits unless explicitly requested
+if [ "$COMMIT_SOURCE" = "merge" ] || [ "$COMMIT_SOURCE" = "squash" ]; then
+  exit 0
+fi
+
+# Only append trailers when ISE_PROVENANCE is set (keeps plain human commits clean)
+if [ -z "${ISE_PROVENANCE:-}" ]; then
+  exit 0
+fi
+
+if grep -q "^Provenance:" "$COMMIT_MSG_FILE"; then
+  exit 0
+fi
+
+AGENTS_SHA=$(git log -n 1 --format=%h -- AGENTS.md 2>/dev/null || echo "untracked")
+
+{
+  echo ""
+  echo "Provenance: ${ISE_PROVENANCE}"
+  echo "Agent-Harness: ${ISE_AGENT_HARNESS:-unspecified}"
+  echo "Model-ID: ${ISE_MODEL_ID:-unspecified}"
+  echo "Context-Ref: AGENTS.md@${AGENTS_SHA}"
+  echo "Spec-Ref: ${ISE_SPEC_REF:-UNSPECIFIED}"
+  echo "Verification: ${ISE_VERIFICATION:-deterministic-ci}"
+} >> "$COMMIT_MSG_FILE"

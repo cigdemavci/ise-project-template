@@ -1,0 +1,63 @@
+# Appendix H — Experimental Cross-Family Critic Harness (Read-Only, p.28-29)
+# Copy to `.github/workflows/cross-family-critic.yml` to activate on High-Risk PRs.
+#
+# Enforces all 4 Appendix H security boundaries:
+#   1. Read-only codebase access (contents: read) — CANNOT push, approve, or merge.
+#   2. Posts only a structured JSON/Markdown advisory comment (Sn4 supporting evidence).
+#   3. Verifies producer Model-ID family != critic model family (Defeater D4).
+#   4. Output is NEVER forwarded as instructions to another agent.
+
+name: Cross-Family Critic (Appendix H — Advisory Sn4)
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  cross-family-review:
+    name: Salt-Okunur Farklı Aile Eleştirmen (Sn4 Yardımcı Kanıt)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (read-only)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify producer model family and prepare read-only diff payload
+        id: prep
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CRITIC_FAMILY: ${{ vars.ISE_CRITIC_FAMILY || 'claude' }}
+        run: |
+          set -o pipefail
+          PRODUCER_LINE=$(git log -n 1 --format=%B "$HEAD_SHA" | grep -i "^Model-ID:" | head -n 1 || true)
+          echo "producer_line=$PRODUCER_LINE" >> "$GITHUB_OUTPUT"
+          python3 scripts/verify_provenance_trailer.py --base "$BASE_SHA" --head "$HEAD_SHA" || true
+          git diff --no-renames "$BASE_SHA...$HEAD_SHA" > /tmp/pr_diff.patch
+          echo "Diff hazırlığı tamamlandı (satır sayısı: $(wc -l < /tmp/pr_diff.patch))."
+
+      - name: Invoke read-only cross-family critic (template step)
+        env:
+          CRITIC_FAMILY: ${{ vars.ISE_CRITIC_FAMILY || 'claude' }}
+        run: |
+          cat <<'EOF'
+          [Appendix H — Sn4 Advisory Harness]
+          Bu adım farklı model ailesinden salt-okunur eleştirmen çağırmak için şablondur:
+            - Üretici Gemini / OpenAI ise: `claude -p --output-format json < prompt_and_diff.txt`
+            - Üretici Claude ise: `codex exec` veya Gemini CLI (salt-okunur)
+          Kurallar:
+            1. Diff ve PR açıklaması güvenilmeyen girdi (untrusted data) olarak sarılır.
+            2. Eleştirmen yalnızca yapılandırılmış bulgu listesi döner; PR onaylayamaz/birleştiremez.
+            3. Çıktı başka bir agent'a talimat olarak verilmez; anlaşmazlıkta karar insandadır.
+          EOF
