@@ -44,5 +44,7 @@ Bu şablon depo, laboratuvar altındaki tüm öğrenci ve araştırma projeleri 
 ---
 
 ## İlgili Kaynaklar
+- **Öğrenci Başlangıç ve Kullanım Rehberi (TR / EN):** https://github.com/cigdemavci/ise-lab-handbook
+- **SDLC Güvence Demonstrator'ı:** https://cigdemavci.github.io/agent-sdlc-assurance-demonstrator/
 - **Canlı Altyapı Demonstrator'ı:** https://cigdemavci.github.io/ise-infrastructure-demonstrator/
 - **Research Lab Flagship Demonstrator:** https://cigdemavci.github.io/research-lab-demonstrator/
