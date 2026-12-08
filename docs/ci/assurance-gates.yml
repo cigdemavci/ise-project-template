@@ -142,10 +142,53 @@ jobs:
           fi
 
           echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## MCP Şema & İzin Listesi Kilidi (D5)" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "$TS/check_mcp_schema_lock.py" ] && [ -f "$TRUSTED/docs/policy/approved-mcp-servers.json" ]; then
+            if ! python3 "$TS/check_mcp_schema_lock.py" --policy "$TRUSTED/docs/policy/approved-mcp-servers.json" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+              FAILED=1
+            fi
+          else
+            note "Atlandı: base commit'te D5 MCP kilidi yok (ilk kurulum PR'ı)."
+          fi
+
+          echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "## Kümülatif Sürüklenme (Son 14 Gün · Bilgi Amaçlı)" >> "$GITHUB_STEP_SUMMARY"
           python3 "$TS/check_cumulative_drift.py" --days 14 --threshold 0.35 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || true
 
           exit "$FAILED"
+
+      - name: External Security Scanners (Ek A — Gitleaks & OSV-Scanner)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # 1) Official Gitleaks CLI (free for personal & org repos, scans PR commit range)
+          GITLEAKS_VER="8.24.2"
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VER}/gitleaks_${GITLEAKS_VER}_linux_x64.tar.gz" -o /tmp/gitleaks.tgz
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          chmod +x /tmp/gitleaks
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Ek A: Gitleaks Secret Taraması (v${GITLEAKS_VER})" >> "$GITHUB_STEP_SUMMARY"
+          /tmp/gitleaks git --log-opts="${BASE_SHA}..${HEAD_SHA}" --redact --verbose 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+
+          # 2) Official OSV-Scanner CLI (vulnerability scan on dependency lockfiles)
+          OSV_VER="2.0.2"
+          curl -fsSL "https://github.com/google/osv-scanner/releases/download/v${OSV_VER}/osv-scanner_linux_amd64" -o /tmp/osv-scanner
+          chmod +x /tmp/osv-scanner
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Ek A: OSV-Scanner Bağımlılık Açık Taraması (v${OSV_VER})" >> "$GITHUB_STEP_SUMMARY"
+          set +e
+          /tmp/osv-scanner scan source -r . 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          OSV_EC=$?
+          set -e
+          if [ "$OSV_EC" -eq 0 ] || [ "$OSV_EC" -eq 128 ]; then
+            echo "OSV-Scanner temiz (exit=$OSV_EC; 128 = taranacak lockfile yok)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "HATA: OSV-Scanner bilinen güvenlik açığı tespit etti (exit=$OSV_EC)." >&2
+            exit "$OSV_EC"
+          fi
 
       - name: Upload risk classification artifact (v3.4 classifier audit)
         if: always() && github.event_name == 'pull_request'
@@ -181,11 +224,10 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          RULES=.semgrep/   # base'de kural yoksa yalnızca PR kuralları
+          semgrep scan --config .semgrep/ --error --metrics=off --disable-version-check .
           if [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA:.semgrep" 2>/dev/null; then
             mkdir -p "$RUNNER_TEMP/semgrep-rules"
             git archive "$BASE_SHA" .semgrep | tar -x -C "$RUNNER_TEMP/semgrep-rules"
-            RULES="$RUNNER_TEMP/semgrep-rules/.semgrep/"
-            echo "Semgrep kuralları base commit'ten: ${BASE_SHA:0:10}"
+            echo "Semgrep base kuralları çalıştırılıyor: ${BASE_SHA:0:10}"
+            semgrep scan --config "$RUNNER_TEMP/semgrep-rules/.semgrep/" --error --metrics=off --disable-version-check .
           fi
-          semgrep scan --config .semgrep/ --error --metrics=off --disable-version-check --config "$RULES" .

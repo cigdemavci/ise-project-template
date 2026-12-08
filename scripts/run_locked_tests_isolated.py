@@ -42,7 +42,7 @@ def _copy_head_without_tests(cwd: str, dest: str) -> None:
         if rel == "tests" or rel.startswith("tests/"):
             continue
         src = os.path.join(cwd, rel)
-        if not os.path.isfile(src):
+        if os.path.islink(src) or not os.path.isfile(src):
             continue
         dst = os.path.join(dest, rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)

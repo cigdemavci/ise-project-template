@@ -8,7 +8,9 @@
 /.agents/                     @cigdemavci
 /.claude/                     @cigdemavci
 /.codex/                      @cigdemavci
+/.cursor/                     @cigdemavci
 /.githooks/                   @cigdemavci
+/.mcp.json                    @cigdemavci
 /AGENTS.md                    @cigdemavci
 /CLAUDE.md                    @cigdemavci
 /GEMINI.md                    @cigdemavci

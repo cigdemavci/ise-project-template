@@ -27,6 +27,7 @@ concurrency:
 jobs:
   approval-gate:
     name: Risk Düzeyine Göre Onay Kapısı
+    if: github.event.pull_request.base.ref == 'main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
