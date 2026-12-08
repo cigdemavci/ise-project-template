@@ -1,0 +1,53 @@
+# Setup Check — "Use this template" kapıları kopyalar ama dal korumasını/ruleset'i kopyalamaz.
+# Bu iş akışı, kapıların gerçekten bağlayıcı olup olmadığını doğrular; değilse bir issue açar
+# ve kırmızıya düşer. Sorun giderildiğinde issue'yu otomatik kapatır. (ADR-003)
+
+name: Setup Check (Kapılar Bağlayıcı mı?)
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  setup-check:
+    name: Dal Koruması ve CODEOWNERS Kontrolü
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check branch protection, required checks and CODEOWNERS
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/check_setup.py --repo "$GITHUB_REPOSITORY" --branch main > setup.md
+          python3 scripts/check_setup.py --repo "$GITHUB_REPOSITORY" --branch main --json > setup.json
+          cat setup.md | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "has_errors=$(python3 -c "import json;print(str(json.load(open('setup.json'))['has_errors']).lower())")" >> "$GITHUB_OUTPUT"
+      - name: Open, update or close the setup issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HAS_ERRORS: ${{ steps.check.outputs.has_errors }}
+        run: |
+          TITLE="⚙️ Kurulum Eksik — Güvence Kapıları Henüz Bağlayıcı Değil"
+          EXISTING=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
+          if [ "$HAS_ERRORS" = "true" ]; then
+            if [ -n "$EXISTING" ]; then
+              gh issue comment "$EXISTING" --body-file setup.md
+            else
+              gh issue create --title "$TITLE" --body-file setup.md
+            fi
+            echo "::error::Kurulum eksik: kapılar bağlayıcı değil (ayrıntı: iş özeti / issue)."
+            exit 1
+          elif [ -n "$EXISTING" ]; then
+            gh issue close "$EXISTING" --comment "✅ Kurulum kontrolü temiz; issue otomatik kapatıldı."
+          fi

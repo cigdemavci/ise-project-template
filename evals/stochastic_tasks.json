@@ -1,0 +1,76 @@
+{
+  "suite_name": "ise-stochastic-demo-10",
+  "description": "Teaching suite for Lab 4: a simulated stochastic agent (no API key needed). Expected with k=5: pass@1 ~ 0.84, pass@5 ~ 1.00, pass^5 ~ 0.51. Replace commands with real agent CLI calls to measure an actual agent. success_probability is metadata for the simulator only.",
+  "tasks": [
+    {
+      "id": "T01",
+      "name": "Docstring typo fix",
+      "command": "python3 evals/stochastic_agent_sim.py --p 0.99 --task T01",
+      "timeout": 10,
+      "success_probability": 0.99
+    },
+    {
+      "id": "T02",
+      "name": "Rename local variable",
+      "command": "python3 evals/stochastic_agent_sim.py --p 0.97 --task T02",
+      "timeout": 10,
+      "success_probability": 0.97
+    },
+    {
+      "id": "T03",
+      "name": "Add input validation",
+      "command": "python3 evals/stochastic_agent_sim.py --p 0.95 --task T03",
+      "timeout": 10,
+      "success_probability": 0.95
+    },
+    {
+      "id": "T04",
+      "name": "Fix off-by-one in pagination",
+      "command": "python3 evals/stochastic_agent_sim.py --p 0.92 --task T04",
+      "timeout": 10,
+      "success_probability": 0.92
+    },
+    {
+      "id": "T05",
+      "name": "Add unit test for edge case",
+      "command": "python3 evals/stochastic_agent_sim.py --p 0.90 --task T05",
+      "timeout": 10,
+      "success_probability": 0.9
+    },
+    {
+      "id": "T06",
+      "name": "Refactor duplicated parser logic",
+      "command": "python3 evals/stochastic_agent_sim.py --p 0.85 --task T06",
+      "timeout": 10,
+      "success_probability": 0.85
+    },
+    {
+      "id": "T07",
+      "name": "Handle None in config loader",
+      "command": "python3 evals/stochastic_agent_sim.py --p 0.80 --task T07",
+      "timeout": 10,
+      "success_probability": 0.8
+    },
+    {
+      "id": "T08",
+      "name": "Fix race in retry loop",
+      "command": "python3 evals/stochastic_agent_sim.py --p 0.75 --task T08",
+      "timeout": 10,
+      "success_probability": 0.75
+    },
+    {
+      "id": "T09",
+      "name": "Migrate deprecated API call",
+      "command": "python3 evals/stochastic_agent_sim.py --p 0.70 --task T09",
+      "timeout": 10,
+      "success_probability": 0.7
+    },
+    {
+      "id": "T10",
+      "name": "Multi-file feature with spec ambiguity",
+      "command": "python3 evals/stochastic_agent_sim.py --p 0.60 --task T10",
+      "timeout": 10,
+      "success_probability": 0.6
+    }
+  ]
+}
