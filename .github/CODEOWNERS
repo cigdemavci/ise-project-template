@@ -16,6 +16,7 @@
 /profiles/                    @cigdemavci
 /docs/policy/                 @cigdemavci
 /docs/ci/                     @cigdemavci
+/.semgrep/                    @cigdemavci
 
 # Kilitli test dizinleri (sözleşme, regresyon, negatif testler)
 /tests/contract/              @cigdemavci

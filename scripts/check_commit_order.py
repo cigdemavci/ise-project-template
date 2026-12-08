@@ -7,9 +7,10 @@ implementation code so tests and code do not derive from the same flawed code in
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
-from typing import Dict, List, Sequence, Tuple
+from typing import Dict, List, Sequence, Set, Tuple
 
 
 def normalize_path(path: str) -> str:
@@ -31,6 +32,32 @@ def is_src_file(path: str) -> bool:
         and not is_test_file(p)
         and not p.startswith(("scripts/", "docs/", ".agents/", ".claude/", ".github/"))
     )
+
+
+TEST_CONTENT_RE = re.compile(r"^\+(?!\+\+).*(\bdef test_\w*|\bassert\b|self\.assert\w+|\bexpect\s*\()")
+
+
+def diff_adds_test_content(diff_text: str) -> bool:
+    """True if the diff ADDS a test function or an assertion (SPEC-001 K9)."""
+    return any(TEST_CONTENT_RE.search(line) for line in diff_text.splitlines())
+
+
+def substantive_test_commits(commits: Sequence[Tuple[str, Sequence[str]]], cwd: str | None = None) -> Set[str]:
+    out: Set[str] = set()
+    for sha, files in commits:
+        test_files = [f for f in files if is_test_file(f)]
+        if not test_files:
+            continue
+        diff = subprocess.run(
+            ["git", "show", "-U0", "--no-renames", "--format=", sha, "--", *test_files],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            cwd=cwd,
+        ).stdout
+        if diff_adds_test_content(diff):
+            out.add(sha)
+    return out
 
 
 def get_commit_file_history(base: str, head: str, cwd: str | None = None) -> List[Tuple[str, List[str]]]:
@@ -72,15 +99,24 @@ def get_commit_file_history(base: str, head: str, cwd: str | None = None) -> Lis
     return commits
 
 
-def evaluate_commit_order(commits: Sequence[Tuple[str, Sequence[str]]]) -> Dict[str, object]:
-    """Check whether tests were committed strictly before src implementation commits."""
+def evaluate_commit_order(
+    commits: Sequence[Tuple[str, Sequence[str]]],
+    substantive_test_commits: Set[str] | None = None,
+) -> Dict[str, object]:
+    """Check whether tests were committed strictly before src implementation commits.
+
+    With `substantive_test_commits`, only a commit that actually adds a test function or
+    assertion counts as the tests-first commit (an empty/whitespace test commit does not).
+    """
     first_test_idx: int | None = None
     first_src_idx: int | None = None
     first_test_sha: str | None = None
     first_src_sha: str | None = None
 
     for idx, (sha, files) in enumerate(commits):
-        has_test = any(is_test_file(f) for f in files)
+        has_test = any(is_test_file(f) for f in files) and (
+            substantive_test_commits is None or sha in substantive_test_commits
+        )
         has_src = any(is_src_file(f) for f in files)
         if has_test and first_test_idx is None:
             first_test_idx = idx
@@ -123,7 +159,7 @@ def main() -> int:
     args = parser.parse_args()
 
     commits = get_commit_file_history(args.base, args.head, cwd=args.cwd)
-    result = evaluate_commit_order(commits)
+    result = evaluate_commit_order(commits, substantive_test_commits(commits, cwd=args.cwd))
 
     if result["ok"]:
         print("D3 Commit Sırası Kontrolü: TEMİZ (testler koddan önce commit edilmiş veya src değişikliği yok).")

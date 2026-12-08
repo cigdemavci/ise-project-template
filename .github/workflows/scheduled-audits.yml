@@ -1,0 +1,130 @@
+# Scheduled Governance Audits (v3.4 — Weekly Cumulative Drift + Monthly Low-Risk Classifier FN Audit)
+# Copy to `.github/workflows/scheduled-audits.yml` to activate automated governance sampling.
+
+name: Scheduled Governance Audits (Drift & Classifier FN Sampling)
+
+on:
+  schedule:
+    # Weekly Monday 08:00 UTC — cumulative AI architectural drift check (Quick Reference Card, p.2)
+    - cron: "0 8 * * 1"
+    # Monthly 1st day 09:00 UTC — random low-risk PR sampling for classifier false-negative audit (p.2)
+    - cron: "0 9 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  cumulative-drift:
+    name: Haftalık Kümülatif Sürüklenme Denetimi (14 Gün / %35)
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 8 * * 1'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run 14-day cumulative drift check
+        id: drift
+        run: |
+          python3 scripts/check_cumulative_drift.py --days 14 --threshold 0.35 --json > drift.json
+          python3 scripts/check_cumulative_drift.py --days 14 --threshold 0.35 | tee drift.md
+          FLAGGED=$(python3 -c "import json; d=json.load(open('drift.json')); print(len(d['flagged_modules']))")
+          echo "flagged=$FLAGGED" >> "$GITHUB_OUTPUT"
+      - name: Open or update architectural review issue if drift threshold exceeded
+        if: steps.drift.outputs.flagged != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TITLE="⚠️ Kümülatif AI Sürüklenmesi — Zorunlu Mimari İnceleme"
+          EXISTING=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body-file drift.md
+          else
+            gh issue create --title "$TITLE" --body-file drift.md
+          fi
+
+  classifier-self-audit:
+    name: Aylık Düşük Riskli PR Sınıflandırıcı FN Örneklem Denetimi
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 9 1 * *'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Filter merged low-risk PRs from risk-classification artifacts and sample randomly
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import io, json, os, random, subprocess, zipfile
+
+          repo = os.environ["REPO"]
+          merged_raw = subprocess.check_output(
+              ["gh", "pr", "list", "--state", "merged", "--limit", "50", "--json", "number,title,url"],
+              text=True,
+          )
+          merged_by_num = {str(p["number"]): p for p in json.loads(merged_raw)}
+
+          artifacts_raw = subprocess.check_output(
+              ["gh", "api", f"repos/{repo}/actions/artifacts?per_page=100", "--jq", ".artifacts"],
+              text=True,
+          )
+          low_risk_prs = {}
+          for art in json.loads(artifacts_raw):
+              name = art.get("name", "")
+              if not name.startswith("risk-classification-pr-") or art.get("expired"):
+                  continue
+              pr_num = name.removeprefix("risk-classification-pr-")
+              if pr_num not in merged_by_num or pr_num in low_risk_prs:
+                  continue
+              try:
+                  zip_bytes = subprocess.check_output(
+                      ["gh", "api", f"repos/{repo}/actions/artifacts/{art['id']}/zip"]
+                  )
+                  with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
+                      data = json.loads(zf.read("risk-classification.json").decode("utf-8"))
+                  if data.get("risk_level") == "low":
+                      low_risk_prs[pr_num] = merged_by_num[pr_num]
+              except Exception:
+                  continue
+
+          candidates = list(low_risk_prs.values())
+          sample = random.sample(candidates, min(5, len(candidates)))
+          if not sample:
+              print("Örneklenecek birleşmiş düşük riskli PR artifact'ı bulunamadı.")
+              raise SystemExit(0)
+
+          lines = [
+              "## Aylık Risk Sınıflandırıcısı Denetimi (v3.4 — Düşük Risk Yanlış-Negatif Örneklemi)",
+              "",
+              f"Toplam {len(candidates)} birleşmiş düşük riskli PR arasından rastgele seçilen {len(sample)} PR:",
+              "",
+          ]
+          for pr in sample:
+              lines.append(f"- [ ] PR #{pr['number']}: {pr['title']} ({pr['url']})")
+          lines.extend(
+              [
+                  "",
+                  "Her PR'ı insan gözüyle yeniden sınıflandırın ve sonucu `docs/metrics/classifier-audit.csv` dosyasına işleyin.",
+              ]
+          )
+          with open("audit_issue.md", "w", encoding="utf-8") as f:
+              f.write("\n".join(lines) + "\n")
+          PY
+          if [ -f audit_issue.md ]; then
+            TITLE="🔍 Aylık Risk Sınıflandırıcısı Denetimi (Düşük Risk FN Örneklemi)"
+            EXISTING=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
+            if [ -n "$EXISTING" ]; then
+              gh issue comment "$EXISTING" --body-file audit_issue.md
+            else
+              gh issue create --title "$TITLE" --body-file audit_issue.md
+            fi
+          fi

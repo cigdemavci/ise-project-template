@@ -45,12 +45,13 @@ Bu şablon depo, laboratuvar altındaki tüm öğrenci ve araştırma projeleri 
 3. **GitHub Branch Protection / Ruleset ayarını açın** (`main` dalı için — tek komutla `./scripts/bootstrap.sh --apply-ruleset` veya Organizasyon düzeyinde `docs/ci/org-ruleset-main.json`):
    - *Require a pull request before merging*
    - *Require review from Code Owners* (`CODEOWNERS` tek başına bağlayıcı değildir)
-   - *Require status checks to pass* → `Deterministik CI, Risk Sınıflandırma ve Test Kilidi`
+   - *Require status checks to pass* → `Deterministik CI, Risk Sınıflandırma ve Test Kilidi`, `Risk Düzeyine Göre Onay Kapısı`, `Statik Analiz (ruff + semgrep)` (SPEC-001 K6/K7)
    - **Meşru kilitli test güncelleme yolu (Bypass List):** Kilitli test dizini değiştiğinde CI her zaman kırmızıya düşer (etiketle kilit açma bilerek kapalıdır). Gereksinim gerçekten değiştiğinde kilitli testi güncelleyebilmek için GitHub Ruleset **Bypass list** içine yalnızca lab sorumlusunu/danışmanı (asla öğrenciyi veya agent'ı değil) ekleyin; kilitli test PR'ı CODEOWNERS incelemesinden sonra sorumlu tarafından bypass ile birleştirilir.
+   - **Güvence kapısı sertleştirmesi ([SPEC-001](docs/specs/SPEC-001-assurance-gate-hardening.md)):** PR'larda kapı script'leri, ADR eşiği, dışlanan mutantlar ve paket izin listesi **base commit'ten** okunur (kapı değişikliği birleştikten sonraki PR'da etkili olur). Kilitli testler ayrıca base sürümleriyle izole koşulur (`scripts/run_locked_tests_isolated.py`). Onay sayısı risk düzeyine göre `scripts/check_approvals.py` + `.github/approval-policy.json` ile zorlanır — **Yüksek risk için ikinci bir onaylayıcıyı (security grubu) politikaya ekleyin.** Köken zorunluluğu ve Yüksek riskte imza kontrolü `assurance-gates.yml` içindeki `ISE_REQUIRE_PROVENANCE` / `ISE_REQUIRE_SIGNED_HIGH` anahtarlarıyla açılır (varsayılan `"false"`).
    - **Not (Beyan, İmza ve Geçiş Süreci — v3.4):** `D1` (`check_test_lock.py`), `D2` (`run_diff_mutation.py` + `docs/adr/ADR-001-mutation-threshold.md` + `docs/policy/excluded-mutants.md`), `D3` (`check_commit_order.py`) ve `D4` (`verify_provenance_trailer.py`) deterministik kontrol edilir. `.githooks/prepare-commit-msg` (ortam değişkenli trailer) ve imzasız CI kontrolü **ilk 30 gün için geçiş çözümüdür** (geliştirici beyanıdır); tam kriptografik köken kanıtı için Sigstore `gitsign` kurup CI'da `--require-signed` etkinleştirin. Ayrıca kriptografik imza **kaydı kimin attığını ve sonradan değişmediğini kanıtlar, içindeki beyanın doğruluğunu kanıtlamaz** (harness güvenilirliği ve insan/CODEOWNERS incelemesi esastır).
 4. **Yerel testleri ve kurulum testini çalıştırın:**
    ```bash
-   python3 -m unittest discover -s tests -v   # 60/60 OK
+   python3 -m unittest discover -s tests -v   # 97/97 OK
    ```
    Ardından `docs/setup-smoke-test.md` içindeki 5 adımlı doğrulamayı yapın.
 5. **2–3. Hafta & Araştırma Komutları:**

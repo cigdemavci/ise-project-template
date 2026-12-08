@@ -14,7 +14,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
-from typing import Dict, Iterable, List, Sequence, Set, Tuple
+from typing import Dict, List, Sequence, Set, Tuple
 
 MANIFEST_PATTERNS = (
     re.compile(r"(^|/)requirements[^/]*\.txt$"),
