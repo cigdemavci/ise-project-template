@@ -27,7 +27,9 @@ from typing import Any, Callable, Dict, List, Sequence, Tuple
 def run_task_command(command: str, timeout: int = 30, cwd: str | None = None) -> Tuple[bool, str, float]:
     t0 = time.perf_counter()
     try:
-        proc = subprocess.run(
+        # Eval task commands are shell lines by design (e.g. `claude -p < prompt.md`) and come
+        # from the reviewed suite file; the harness is run manually, never on PR code in CI.
+        proc = subprocess.run(  # nosemgrep: ise-subprocess-shell-true
             command,
             shell=True,
             text=True,

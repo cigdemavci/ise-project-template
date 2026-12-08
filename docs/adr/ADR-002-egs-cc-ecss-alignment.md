@@ -4,7 +4,7 @@
 - **Durum:** Önerildi (CODEOWNERS onayı bekliyor — `docs/adr/`)
 - **Araştırma Hattı:** Explainable Architecture / Shared Engineering Infrastructure
 - **Sorumlu İnsan:** Dr. Çiğdem Avcı
-- **Kullanılan Gem / Agent (varsa):** `Claude Code / Anthropic (Claude)` — literatür taraması ve taslak; bağımsız (farklı model ailesi) inceleme henüz yapılmadı.
+- **Kullanılan Gem / Agent (varsa):** `Claude Code / Anthropic (Claude)` (ilk taslak) · **Çapraz Model Ailesi İncelemesi (`Sn4`/`D4`):** `Google / Gemini` (2026-12-06 — resmi PDF madde doğrulaması, SSOT tutarlılık testi ve geri alma koşulu revizyonu).
 - **İlgili Politika Taslağı:** `docs/policy/ecss-tailoring.md`
 
 > **Kapsam varsayımı:** "EGS-CC", ESA'nın *European Ground Systems – Common Core* çerçevesi (EGSE ve görev kontrol sistemleri için ortak izleme/kontrol çekirdeği) olarak alınmıştır.
@@ -65,7 +65,7 @@ Literatür taramasında, **LLM tarafından üretilen uydu komut prosedürlerinin
 - Çalıştırılabilir Alan Profili ve Kurallar: `profiles/egs-cc-ecss/ecss-tailoring.yml`, `profiles/egs-cc-ecss/AGENTS-egs-cc.md`
 - Mimari Uyum, Servis Sözleşmesi ve Telekomut Prosedür Kapısı: `scripts/check_egs_cc_gates.py` (doğrulama: `tests/unit/test_egs_cc_profile.py`)
 - Deney / Benchmark Protokolü (Bölüm 5): `experiments/egs_cc_procedures/protocol.md`, `seeded_procedure_faults.json`, `sample_pass_k_tasks.json` (*amprik sonuçlar deney tamamlandığında eklenecek*)
-- Geri Alma (Rollback) Koşulu: Uyarlama tablosu CI'da yanlış pozitif oranını iki ardışık aylık denetimde %20'nin üzerine çıkarırsa ADR "Değiştirildi" durumuna alınır ve A1'e dönülür.
+- Geri Alma (Rollback) ve Kalibrasyon Koşulu: İki ardışık aylık denetimde yanlış pozitif (FP) oranı %20'yi aşarsa Kat. A/B projelerde A1'e (ECSS'siz profile) dönülmez; `profiles/egs-cc-ecss/ecss-tailoring.yml` eşikleri yeni bir ADR ile kalibre edilir. A1'e yalnızca projenin ECSS kapsamı dışına çıktığı açık insan kararıyla dönülür.
 
 ### Literatür
 
@@ -77,11 +77,13 @@ Literatür taramasında, **LLM tarafından üretilen uydu komut prosedürlerinin
 - ECSS-Q-ST-80C Rev.2 (30 Nisan 2025) — https://ecss.nl/wp-content/uploads/2025/05/ECSS-Q-ST-80C-Rev.2(30April2025).pdf
 - ECSS-E-ST-40C Rev.1 (30 Nisan 2025) — https://ecss.nl/wp-content/uploads/2025/05/ECSS-E-ST-40C-Rev.1(30April2025).docx
 - ECSS-E-HB-40-02A Machine Learning Handbook (15 Kasım 2024) — https://ecss.nl/home/ecss-e-hb-40-02a-15-november-2024/
-- ECSS-E-ST-80C Security in Space Systems Lifecycles (1 Temmuz 2024) — https://ecss.nl/standard/ecss-e-st-80c-space-engineering-security-in-space-systems-lifecycles/
+- ECSS-E-ST-80C Security in Space Systems Lifecycles (1 Temmuz 2024) — https://ecss.nl/wp-content/uploads/2024/07/ECSS-E-ST-80C(1July2024).pdf
 - DLR, *LLM Agents for Satellite Operations*, SpaceOps 2025 (hakemsiz) — https://elib.dlr.de/222447/1/DLR-GK-RBT-SpaceOps-2025-ID-118-Paper-v3.pdf
 - ASTREA, arXiv 2509.13380 — https://arxiv.org/abs/2509.13380v1
 - LLMSat, arXiv 2405.01392 — https://www.arxiv.org/pdf/2405.01392
 - Councilman ve diğ., LLM kodunun biçimsel doğrulaması, arXiv 2507.13290 — https://arxiv.org/abs/2507.13290v2
 - DLR, *Securespace*, DATE 2025 — https://elib.dlr.de/211900/1/2025-DATE-Securespace.pdf
 
-> **Doğrulama notu:** Bu ADR arama sonuçlarındaki özet ve alıntılara dayanır; standartların tam metni açılmamıştır. Q-ST-80C kritiklik tablosu (Ek D) ve E-ST-80C madde numaraları, karar "Kabul Edildi" durumuna alınmadan önce resmi PDF'lerden doğrulanmalıdır.
+> **Resmi PDF Doğrulama Kaydı (2026-12-06, Google / Gemini çapraz inceleme):**
+> - `ECSS-Q-ST-80C Rev.2` (30 Nisan 2025) resmi PDF'i doğrudan incelendi: **Annex D (normative, s. 101–102)** → **D.1 `Table D-1` (Software criticality categories A–D; `ECSS-Q-ST-30` clause 5.4, `ECSS-Q-ST-40` clause 6.5.6.3, `ECSS-Q-ST-80` clause 6.2.2)** ve **D.2 `Table D-2` (Applicability matrix)** doğrulandı (*"Security is a transversal activity that might be applied independently of software criticality."*).
+> - `ECSS-E-ST-80C` (1 Temmuz 2024) resmi PDF'i doğrudan incelendi: **Scope (s. 10)** Ground Segment'i açıkça kapsar; **Clause 5.3.3 (Supply Chain requirements, s. 37–38)** altında `ECSS-E-ST-80_0600084` (tedarik zinciri özgünlük doğrulaması), `ECSS-E-ST-80_0600086` (yazılım modüllerinde ECSS-Q-ST-80/E-ST-40 akışı), `ECSS-E-ST-80_0600087` (izlenebilir BOM/SBOM) ve **Annex B.10 (Supply Chain Threats, s. 53)** doğrulandı.

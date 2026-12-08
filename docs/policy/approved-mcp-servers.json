@@ -1,0 +1,5 @@
+{
+  "_comment": "CODEOWNERS korumalı onaylı MCP sunucu ve şema SHA-256 kayıt listesi (Defeater D5). Yeni MCP sunucusu veya araç açıklaması değişikliği insan onayı ve hash güncellemesi gerektirir.",
+  "schema_version": 1,
+  "approved_servers": {}
+}

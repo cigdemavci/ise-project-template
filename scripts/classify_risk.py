@@ -18,6 +18,11 @@ import subprocess
 import sys
 from typing import Dict, List, Tuple
 
+try:  # executed as `python3 scripts/classify_risk.py`
+    from check_test_lock import is_test_infra_change
+except ImportError:  # imported as `scripts.classify_risk`
+    from scripts.check_test_lock import is_test_infra_change
+
 
 RISK_ORDER = {"low": 0, "medium": 1, "high": 2}
 
@@ -26,9 +31,11 @@ GOVERNANCE_PREFIXES = (
     ".agents/",
     ".claude/",
     ".codex/",
+    ".cursor/",
     ".githooks/",
     "scripts/",
     "profiles/",
+    ".semgrep/",
     "docs/policy/",
     "docs/ci/",
     "docs/adr/",
@@ -38,6 +45,8 @@ GOVERNANCE_FILES = {
     "AGENTS.md",
     "CLAUDE.md",
     "GEMINI.md",
+    ".mcp.json",
+    "mcp_config.json",
 }
 
 HIGH_RISK_PREFIXES = (
@@ -122,6 +131,11 @@ def classify_changes(changed_files: List[str], added_lines_by_file: Dict[str, Li
         if path in GOVERNANCE_FILES or any(path.startswith(p) for p in GOVERNANCE_PREFIXES):
             level = max_risk(level, "high")
             reasons.append(f"[Yüksek · Denetim/Politika] {path}")
+            continue
+
+        if is_test_infra_change(path, added_lines_by_file.get(path, []), []):
+            level = max_risk(level, "high")
+            reasons.append(f"[Yüksek · Test Altyapısı] {path}")
             continue
 
         if any(path.startswith(p) for p in HIGH_RISK_PREFIXES):

@@ -75,6 +75,21 @@ def evaluate(
                 findings.append(_finding("error", "NO_REQUIRED_STATUS_CHECKS",
                                          "Zorunlu durum kontrolü yok: `Deterministik CI, Risk Sınıflandırma ve Test Kilidi` "
                                          "kontrolünü zorunlu kılın."))
+            else:
+                expected_ctx = "Deterministik CI, Risk Sınıflandırma ve Test Kilidi"
+                ruleset_contexts = [
+                    c.get("context", "")
+                    for r in (rules or [])
+                    if r.get("type") == "required_status_checks"
+                    for c in (r.get("parameters") or {}).get("required_status_checks", [])
+                ]
+                classic_contexts = list(rsc.get("contexts") or []) + [
+                    c.get("context", "") for c in (rsc.get("checks") or []) if isinstance(c, dict)
+                ]
+                all_contexts = [c for c in (ruleset_contexts + classic_contexts) if c]
+                if all_contexts and expected_ctx not in all_contexts:
+                    findings.append(_finding("warning", "MISSING_BINDING_CI_CHECK",
+                                             f"Zorunlu durum kontrolleri arasında `{expected_ctx}` görünmüyor."))
             if "pull_request" not in rule_types:
                 if classic:
                     findings.append(_finding("warning", "PR_REVIEW_UNVERIFIED",
@@ -89,14 +104,18 @@ def evaluate(
                                  "`.github/CODEOWNERS` yok: denetim dosyaları sahipsiz."))
     else:
         handles = _codeowners_handles(codeowners)
-        only_default = bool(handles) and all(h.lower() == TEMPLATE_DEFAULT_OWNER for h in handles)
-        if only_default and repo_owner.lower() != TEMPLATE_DEFAULT_OWNER.lstrip("@"):
-            findings.append(_finding("warning", "CODEOWNERS_TEMPLATE_DEFAULT",
-                                     "CODEOWNERS yalnızca şablon sahibini gösteriyor; bu kişinin depoda yazma yetkisi "
-                                     "yoksa GitHub kuralı yok sayar. `./scripts/bootstrap.sh --owner \"@danisman @asistan\"`."))
-        elif len(handles) == 1:
-            findings.append(_finding("warning", "CODEOWNERS_SINGLE_OWNER",
-                                     "Tek code owner var (bus factor = 1); ikinci bir sorumlu ekleyin."))
+        if not handles:
+            findings.append(_finding("error", "CODEOWNERS_EMPTY",
+                                     "`.github/CODEOWNERS` boş veya yalnızca yorum içeriyor; en az bir sorumlu ekleyin."))
+        else:
+            only_default = all(h.lower() == TEMPLATE_DEFAULT_OWNER for h in handles)
+            if only_default and repo_owner.lower() != TEMPLATE_DEFAULT_OWNER.lstrip("@"):
+                findings.append(_finding("warning", "CODEOWNERS_TEMPLATE_DEFAULT",
+                                         "CODEOWNERS yalnızca şablon sahibini gösteriyor; bu kişinin depoda yazma yetkisi "
+                                         "yoksa GitHub kuralı yok sayar. `./scripts/bootstrap.sh --owner \"@danisman @asistan\"`."))
+            elif len(handles) == 1:
+                findings.append(_finding("warning", "CODEOWNERS_SINGLE_OWNER",
+                                         "Tek code owner var (bus factor = 1); ikinci bir sorumlu ekleyin."))
     return findings
 
 

@@ -1,0 +1,71 @@
+name: Approval Gate (Risk-Kapı Matrisi)
+
+# SPEC-001 K6 — Onay sayısı ve onaylayıcı grupları risk düzeyine göre zorlanır.
+# Risk düzeyi, onay politikası ve script'ler PR'ın BASE commit'inden okunur (K2).
+#
+# Sınır (GitHub kısıtı): `pull_request_review` olayında iş akışı tanımı PR'ın
+# kendisinden okunur. Bu dosyayı değiştiren PR zaten Yüksek risk + CODEOWNERS
+# incelemesine düşer. `pull_request_target` kullanılmaz; onun check-run'ı base
+# SHA'ya bağlanır ve gerekli durum kontrolü olarak PR'ı kilitlemez.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+concurrency:
+  group: approval-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  approval-gate:
+    name: Risk Düzeyine Göre Onay Kapısı
+    if: github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Prepare trusted verifiers from base commit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          TRUSTED="$RUNNER_TEMP/ise-trusted"
+          git worktree add --detach "$TRUSTED" "$BASE_SHA"
+          echo "TRUSTED=$TRUSTED" >> "$GITHUB_ENV"
+          echo "TS=$TRUSTED/scripts" >> "$GITHUB_ENV"
+
+      - name: Evaluate approvals against risk level
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          if [ ! -f "$TS/check_approvals.py" ] || [ ! -f "$TRUSTED/.github/approval-policy.json" ]; then
+            echo "Atlandı: base commit'te onay kapısı/politikası yok (ilk kurulum PR'ı)." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python3 "$TS/classify_risk.py" --base "$BASE_SHA" --head "$HEAD_SHA" --json > "$RUNNER_TEMP/risk.json"
+          echo "## Risk Düzeyine Göre Onay Kapısı" >> "$GITHUB_STEP_SUMMARY"
+          python3 "$TS/check_approvals.py" \
+            --risk-json "$RUNNER_TEMP/risk.json" \
+            --policy "$TRUSTED/.github/approval-policy.json" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pr "$PR_NUMBER" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"

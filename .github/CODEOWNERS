@@ -8,7 +8,9 @@
 /.agents/                     @cigdemavci
 /.claude/                     @cigdemavci
 /.codex/                      @cigdemavci
+/.cursor/                     @cigdemavci
 /.githooks/                   @cigdemavci
+/.mcp.json                    @cigdemavci
 /AGENTS.md                    @cigdemavci
 /CLAUDE.md                    @cigdemavci
 /GEMINI.md                    @cigdemavci
@@ -16,6 +18,7 @@
 /profiles/                    @cigdemavci
 /docs/policy/                 @cigdemavci
 /docs/ci/                     @cigdemavci
+/.semgrep/                    @cigdemavci
 
 # Kilitli test dizinleri (sözleşme, regresyon, negatif testler)
 /tests/contract/              @cigdemavci

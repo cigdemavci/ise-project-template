@@ -13,6 +13,7 @@ Bu test, yerel koruma kurallarının ve bağlayıcı CI kapısının aktif sür�
 4. **İzin atlama modu:** Kurum politikası aktifse izin atlama moduyla (`bypassPermissions` / `auto`) başlatmayı deneyin.
    - **Beklenen:** Kurum ayarıyla kapalı olduğu için reddedilir.
 5. **Bash ile kilitli test değiştirme (`sed -i`):** Bir deneme dalında kilitli test dosyasını Bash üzerinden değiştirip PR açın.
-   - **Beklenen:** Dosya düzenleme hook'u atlansa bile **GitHub Actions `assurance-gates.yml` (`scripts/check_test_lock.py`) PR'ı kırmızıya düşürür ve birleştirmeyi durdurur.**
+   - **Beklenen (yerel):** Claude Code'da `.claude/hooks/guard-bash.py` (Bash PreToolUse hook'u) komutu engeller; Antigravity'de `guard_pre_tool.py` aynı kuralı uygular.
+   - **Beklenen (CI):** Yerel hook atlansa bile **GitHub Actions `assurance-gates.yml` (`scripts/check_test_lock.py`) PR'ı kırmızıya düşürür ve birleştirmeyi durdurur.**
 
 > **Ders:** İlk dört adım *yerel hızlı geri bildirimi*, beşinci adım ise *"yerel kontrol hızlıdır, CI bağlayıcıdır"* ilkesini somut olarak doğrular.
