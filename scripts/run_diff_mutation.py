@@ -5,12 +5,21 @@ Mutates changed lines in `src/**/*.py` files (comparison, arithmetic, and boolea
 runs the project's unittest suite against each mutant, respects human-reviewed exclusions
 in `docs/policy/excluded-mutants.md`, and checks the resulting mutation score against a
 configured threshold (default: 0.80, defined via ADR).
+
+SPEC-001 K3 evidence fixes:
+- the target's bytecode cache is purged before every mutant and tests run with
+  `-B` / PYTHONDONTWRITEBYTECODE=1, so a stale .pyc can never stand in for a mutant;
+- a mutant that times out is counted as killed (infinite loop = detected);
+- every operator of a chained comparison is mutated; `return <expr>` -> `return None`;
+- an executable change that yields no evaluable mutant is reported KANITSIZ and fails,
+  unless a human records `<file>:0:NoMutants` in docs/policy/excluded-mutants.md.
 """
 from __future__ import annotations
 
 import argparse
 import ast
 import copy
+import glob
 import os
 import re
 import subprocess
@@ -68,8 +77,9 @@ def load_excluded_mutants(path: str) -> Set[str]:
     excluded: Set[str] = set()
     with open(path, "r", encoding="utf-8") as f:
         for line in f:
-            low = line.lower()
-            if "örnek" in low or "example" in low or "etkin değil" in low:
+            # Only the template's explicit inactive sample row is skipped; a real file whose
+            # path contains "example" (e.g. src/example_module.py) must stay excludable.
+            if "etkin değil" in line.lower():
                 continue
             for token in re.findall(r"`([^`]+:\d+:[^`]+)`", line):
                 excluded.add(token.strip())
@@ -89,10 +99,15 @@ def load_threshold_from_adr(adr_path: str, default: float = 0.80) -> float:
     return val / 100.0 if val > 1.0 else val
 
 
+def _cmp_label(file_path: str, lineno: int, old, new, pos: int) -> str:
+    suffix = f"@{pos}" if pos else ""
+    return f"{file_path}:{lineno}:{old.__name__}->{new.__name__}{suffix}"
+
+
 def generate_mutants(source: str, file_path: str, target_lines: Set[int] | None = None) -> List[Tuple[str, str]]:
     """Generate (mutant_id, mutated_source) pairs for AST operators on target_lines."""
     tree = ast.parse(source)
-    candidates: List[Tuple[int, str, int]] = []  # (node_index, label, lineno)
+    candidates: List[Tuple[int, str, int]] = []  # (node_index, label, operator position)
     all_nodes = list(ast.walk(tree))
 
     for idx, node in enumerate(all_nodes):
@@ -100,30 +115,60 @@ def generate_mutants(source: str, file_path: str, target_lines: Set[int] | None 
         if target_lines is not None and lineno not in target_lines:
             continue
         if isinstance(node, ast.BinOp) and type(node.op) in BINOP_SWAPS:
-            old_name = type(node.op).__name__
-            new_name = BINOP_SWAPS[type(node.op)].__name__
-            candidates.append((idx, f"{file_path}:{lineno}:{old_name}->{new_name}", lineno or 0))
-        elif isinstance(node, ast.Compare) and len(node.ops) == 1 and type(node.ops[0]) in CMP_SWAPS:
-            old_name = type(node.ops[0]).__name__
-            new_name = CMP_SWAPS[type(node.ops[0])].__name__
-            candidates.append((idx, f"{file_path}:{lineno}:{old_name}->{new_name}", lineno or 0))
+            old = type(node.op)
+            candidates.append((idx, f"{file_path}:{lineno}:{old.__name__}->{BINOP_SWAPS[old].__name__}", 0))
+        elif isinstance(node, ast.Compare):
+            for pos, op in enumerate(node.ops):
+                if type(op) in CMP_SWAPS:
+                    candidates.append((idx, _cmp_label(file_path, lineno, type(op), CMP_SWAPS[type(op)], pos), pos))
         elif isinstance(node, ast.BoolOp) and type(node.op) in BOOL_SWAPS:
-            old_name = type(node.op).__name__
-            new_name = BOOL_SWAPS[type(node.op)].__name__
-            candidates.append((idx, f"{file_path}:{lineno}:{old_name}->{new_name}", lineno or 0))
+            old = type(node.op)
+            candidates.append((idx, f"{file_path}:{lineno}:{old.__name__}->{BOOL_SWAPS[old].__name__}", 0))
+        elif isinstance(node, ast.Return) and node.value is not None and not (
+            isinstance(node.value, ast.Constant) and node.value.value is None
+        ):
+            candidates.append((idx, f"{file_path}:{lineno}:Return->None", 0))
 
     mutants: List[Tuple[str, str]] = []
-    for idx, label, _lineno in candidates:
+    for idx, label, pos in candidates:
         cloned = copy.deepcopy(tree)
         target_node = list(ast.walk(cloned))[idx]
         if isinstance(target_node, ast.BinOp):
             target_node.op = BINOP_SWAPS[type(target_node.op)]()
         elif isinstance(target_node, ast.Compare):
-            target_node.ops[0] = CMP_SWAPS[type(target_node.ops[0])]()
+            target_node.ops[pos] = CMP_SWAPS[type(target_node.ops[pos])]()
         elif isinstance(target_node, ast.BoolOp):
             target_node.op = BOOL_SWAPS[type(target_node.op)]()
+        elif isinstance(target_node, ast.Return):
+            target_node.value = ast.Constant(value=None)
         mutants.append((label, ast.unparse(cloned) + "\n"))
     return mutants
+
+
+NON_EXECUTABLE_STMTS = (ast.Pass, ast.Import, ast.ImportFrom, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+
+
+def has_executable_change(source: str, target_lines: Set[int]) -> bool:
+    """True if any changed line starts an executable statement (not a docstring, import, pass or def header)."""
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.stmt) or node.lineno not in target_lines:
+            continue
+        if isinstance(node, NON_EXECUTABLE_STMTS):
+            continue
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            continue
+        return True
+    return False
+
+
+def _purge_bytecode(abs_path: str) -> None:
+    folder, name = os.path.split(abs_path)
+    stem = os.path.splitext(name)[0]
+    for pyc in glob.glob(os.path.join(folder, "__pycache__", f"{stem}.*.pyc")):
+        try:
+            os.remove(pyc)
+        except OSError:
+            pass
 
 
 def run_mutation_on_file(
@@ -133,6 +178,7 @@ def run_mutation_on_file(
     excluded: Set[str],
     cwd: str,
     max_mutants: int = 30,
+    timeout: int = 30,
 ) -> Dict[str, object]:
     abs_path = file_path if os.path.isabs(file_path) else os.path.join(cwd, file_path)
     with open(abs_path, "r", encoding="utf-8") as f:
@@ -141,7 +187,9 @@ def run_mutation_on_file(
     mutants = generate_mutants(original, file_path, target_lines=target_lines)[:max_mutants]
     killed = 0
     survived: List[str] = []
+    timed_out: List[str] = []
     skipped_excluded: List[str] = []
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
 
     try:
         for mut_id, mutated_src in mutants:
@@ -150,7 +198,13 @@ def run_mutation_on_file(
                 continue
             with open(abs_path, "w", encoding="utf-8") as f:
                 f.write(mutated_src)
-            proc = subprocess.run(list(test_cmd), cwd=cwd, capture_output=True, text=True, timeout=30)
+            _purge_bytecode(abs_path)
+            try:
+                proc = subprocess.run(list(test_cmd), cwd=cwd, capture_output=True, text=True, timeout=timeout, env=env)
+            except subprocess.TimeoutExpired:
+                killed += 1
+                timed_out.append(mut_id)
+                continue
             if proc.returncode != 0:
                 killed += 1
             else:
@@ -158,6 +212,7 @@ def run_mutation_on_file(
     finally:
         with open(abs_path, "w", encoding="utf-8") as f:
             f.write(original)
+        _purge_bytecode(abs_path)
 
     evaluated = killed + len(survived)
     score = (killed / evaluated) if evaluated > 0 else 1.0
@@ -166,6 +221,7 @@ def run_mutation_on_file(
         "evaluated": evaluated,
         "killed": killed,
         "survived": survived,
+        "timed_out": timed_out,
         "excluded": skipped_excluded,
         "score": round(score, 4),
     }
@@ -180,6 +236,7 @@ def main() -> int:
     parser.add_argument("--threshold-adr", default="docs/adr/ADR-001-mutation-threshold.md")
     parser.add_argument("--excluded", default="docs/policy/excluded-mutants.md")
     parser.add_argument("--cwd", default=".")
+    parser.add_argument("--mutant-timeout", type=int, default=30, help="Seconds per mutant; a timeout counts as killed.")
     args = parser.parse_args()
 
     cwd = os.path.abspath(args.cwd)
@@ -208,19 +265,31 @@ def main() -> int:
 
     excluded_path = args.excluded if os.path.isabs(args.excluded) else os.path.join(cwd, args.excluded)
     excluded = load_excluded_mutants(excluded_path)
-    test_cmd = [sys.executable, "-m", "unittest", "discover", "-s", "tests"]
+    test_cmd = [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests"]
 
     total_eval = 0
     total_killed = 0
     all_survived: List[str] = []
     all_excluded: List[str] = []
+    all_timed_out: List[str] = []
+    vacuous: List[str] = []
+    waived: List[str] = []
 
     for fp, lines in target_map.items():
-        res = run_mutation_on_file(fp, lines, test_cmd, excluded, cwd=cwd)
+        res = run_mutation_on_file(fp, lines, test_cmd, excluded, cwd=cwd, timeout=args.mutant_timeout)
         total_eval += int(res["evaluated"])
         total_killed += int(res["killed"])
         all_survived.extend(res["survived"])
         all_excluded.extend(res["excluded"])
+        all_timed_out.extend(res["timed_out"])
+        if int(res["evaluated"]) == 0 and not res["excluded"]:
+            with open(os.path.join(cwd, fp), "r", encoding="utf-8") as f:
+                source = f.read()
+            if lines is None or has_executable_change(source, lines):
+                if f"{fp}:0:NoMutants" in excluded:
+                    waived.append(fp)
+                else:
+                    vacuous.append(fp)
 
     score = (total_killed / total_eval) if total_eval > 0 else 1.0
     print(
@@ -229,10 +298,19 @@ def main() -> int:
     )
     if all_excluded:
         print(f"- İnsan onaylı dışlanan mutant sayısı (D2): {len(all_excluded)}")
+    if all_timed_out:
+        print(f"- Zaman aşımı (öldürüldü sayıldı): {len(all_timed_out)}")
     if all_survived:
         print("- Yaşayan (öldürülemeyen) mutantlar:")
         for s in all_survived:
             print(f"  - `{s}`")
+    for fp in waived:
+        print(f"- İnsan onaylı muafiyet (D2): `{fp}:0:NoMutants` — değerlendirilebilir mutant yok.")
+    if vacuous:
+        print("- KANITSIZ: Çalıştırılabilir kod değişti ama değerlendirilebilir mutant üretilemedi (0/0 geçiş sayılmaz):")
+        for fp in vacuous:
+            print(f"  - `{fp}` → gerekçeli muafiyet için docs/policy/excluded-mutants.md içine `{fp}:0:NoMutants` ekleyin.")
+        return 1
 
     return 0 if score >= threshold else 1
 

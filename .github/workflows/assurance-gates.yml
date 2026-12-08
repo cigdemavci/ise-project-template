@@ -1,5 +1,10 @@
 name: Assurance Gates (Agent-Assisted SDLC)
 
+# SPEC-001 K2 — "Doğrulayıcı, doğruladığı değişiklikten gelmez":
+# PR'larda bütün kapı script'leri, ADR eşiği, dışlanan mutant listesi ve paket izin
+# listesi PR'ın BASE commit'inden (git worktree) okunur. Bir PR'daki kapı/politika
+# değişikliği ancak birleştikten sonraki PR'larda etkili olur.
+
 on:
   pull_request:
     branches: [main]
@@ -9,6 +14,11 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # SPEC-001 K8 — geçiş süresi bitince lab sorumlusu "true" yapar.
+  ISE_REQUIRE_PROVENANCE: "false"     # her commit'te Provenance trailer'ı zorunlu
+  ISE_REQUIRE_SIGNED_HIGH: "false"    # Yüksek riskte GitHub-doğrulamalı imza zorunlu
 
 jobs:
   deterministic-gates:
@@ -38,52 +48,87 @@ jobs:
       - name: Run test suite
         run: python3 -m unittest discover -s tests -v
 
+      - name: Prepare trusted verifiers from base commit (PR)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          TRUSTED="$RUNNER_TEMP/ise-trusted"
+          git worktree add --detach "$TRUSTED" "$BASE_SHA"
+          echo "TRUSTED=$TRUSTED" >> "$GITHUB_ENV"
+          echo "TS=$TRUSTED/scripts" >> "$GITHUB_ENV"
+
       - name: Risk classification, High-Risk Spec/GSN gate, Secret/Dep/Mutation & Test-Diff lock (PR)
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
           FAILED=0
+          note() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          has_flag() { grep -q -- "$2" "$TS/$1" 2>/dev/null; }
+
+          echo "> Doğrulayıcılar base commit'ten çalışıyor: \`${BASE_SHA:0:10}\`" >> "$GITHUB_STEP_SUMMARY"
 
           # Save machine-readable risk JSON for monthly classifier false-negative audit (v3.4)
-          python3 scripts/classify_risk.py --base "$BASE_SHA" --head "$HEAD_SHA" --json > risk-classification.json || true
+          python3 "$TS/classify_risk.py" --base "$BASE_SHA" --head "$HEAD_SHA" --json > risk-classification.json || true
 
           echo "## Risk–Kapı Sınıflandırması" >> "$GITHUB_STEP_SUMMARY"
-          if ! python3 scripts/classify_risk.py --base "$BASE_SHA" --head "$HEAD_SHA" --enforce-high-risk 2>&1 | tee /tmp/risk_out.txt | tee -a "$GITHUB_STEP_SUMMARY"; then
+          if ! python3 "$TS/classify_risk.py" --base "$BASE_SHA" --head "$HEAD_SHA" --enforce-high-risk 2>&1 | tee /tmp/risk_out.txt | tee -a "$GITHUB_STEP_SUMMARY"; then
             FAILED=1
           fi
 
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "## Secret İçerik Taraması (Gömülü Anahtar/Token)" >> "$GITHUB_STEP_SUMMARY"
-          if ! python3 scripts/scan_secret_content.py --base "$BASE_SHA" --head "$HEAD_SHA" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+          if ! python3 "$TS/scan_secret_content.py" --base "$BASE_SHA" --head "$HEAD_SHA" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
             FAILED=1
           fi
 
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "## Test-Diff Kilidi (D1)" >> "$GITHUB_STEP_SUMMARY"
-          if ! python3 scripts/check_test_lock.py --base "$BASE_SHA" --head "$HEAD_SHA" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+          if ! python3 "$TS/check_test_lock.py" --base "$BASE_SHA" --head "$HEAD_SHA" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
             FAILED=1
           fi
 
           echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## İzole Kilitli Test Koşusu (D1 · base sürümleri, tests/unit hariç)" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "$TS/run_locked_tests_isolated.py" ]; then
+            if ! python3 "$TS/run_locked_tests_isolated.py" --base "$BASE_SHA" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+              FAILED=1
+            fi
+          else
+            note "Atlandı: base commit'te run_locked_tests_isolated.py yok (ilk kurulum PR'ı)."
+          fi
+
+          echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "## Bağımlılık İzin Listesi & Anti-Slopsquatting" >> "$GITHUB_STEP_SUMMARY"
-          if ! python3 scripts/check_dependencies.py --base "$BASE_SHA" --head "$HEAD_SHA" --check-pypi 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+          if ! python3 "$TS/check_dependencies.py" --base "$BASE_SHA" --head "$HEAD_SHA" --check-pypi --allowlist "$TRUSTED/.github/allowed-packages.txt" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
             FAILED=1
           fi
 
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "## Köken Trailer & Farklı Aile (D4)" >> "$GITHUB_STEP_SUMMARY"
-          if ! python3 scripts/verify_provenance_trailer.py --base "$BASE_SHA" --head "$HEAD_SHA" --pr-body-env PR_BODY 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+          PROV_ARGS=(--base "$BASE_SHA" --head "$HEAD_SHA" --pr-body-env PR_BODY)
+          if [ "$ISE_REQUIRE_PROVENANCE" = "true" ] && has_flag verify_provenance_trailer.py --require-provenance; then
+            PROV_ARGS+=(--require-provenance)
+          fi
+          if [ "$ISE_REQUIRE_SIGNED_HIGH" = "true" ] && grep -q "^Risk Düzeyi: HIGH" /tmp/risk_out.txt \
+             && has_flag verify_provenance_trailer.py --verify-signatures-via-api; then
+            PROV_ARGS+=(--verify-signatures-via-api)
+          fi
+          if ! python3 "$TS/verify_provenance_trailer.py" "${PROV_ARGS[@]}" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
             FAILED=1
           fi
 
           if grep -Eq "^Risk Düzeyi: (MEDIUM|HIGH)" /tmp/risk_out.txt; then
             echo "" >> "$GITHUB_STEP_SUMMARY"
             echo "## Diff Tabanlı Mutation Testi (Sn2 / D2 — ADR-001)" >> "$GITHUB_STEP_SUMMARY"
-            if ! python3 scripts/run_diff_mutation.py --base "$BASE_SHA" --head "$HEAD_SHA" --threshold-adr docs/adr/ADR-001-mutation-threshold.md 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+            if ! python3 "$TS/run_diff_mutation.py" --base "$BASE_SHA" --head "$HEAD_SHA" \
+                --threshold-adr "$TRUSTED/docs/adr/ADR-001-mutation-threshold.md" \
+                --excluded "$TRUSTED/docs/policy/excluded-mutants.md" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
               FAILED=1
             fi
           fi
@@ -91,20 +136,24 @@ jobs:
           if grep -q "^Risk Düzeyi: HIGH" /tmp/risk_out.txt; then
             echo "" >> "$GITHUB_STEP_SUMMARY"
             echo "## Yüksek Risk Commit Sırası (D3: Testler Koddan Önce)" >> "$GITHUB_STEP_SUMMARY"
-            if ! python3 scripts/check_commit_order.py --base "$BASE_SHA" --head "$HEAD_SHA" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+            if ! python3 "$TS/check_commit_order.py" --base "$BASE_SHA" --head "$HEAD_SHA" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
               FAILED=1
             fi
           fi
 
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "## MCP Şema & İzin Listesi Kilidi (D5)" >> "$GITHUB_STEP_SUMMARY"
-          if ! python3 scripts/check_mcp_schema_lock.py 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
-            FAILED=1
+          if [ -f "$TS/check_mcp_schema_lock.py" ] && [ -f "$TRUSTED/docs/policy/approved-mcp-servers.json" ]; then
+            if ! python3 "$TS/check_mcp_schema_lock.py" --policy "$TRUSTED/docs/policy/approved-mcp-servers.json" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+              FAILED=1
+            fi
+          else
+            note "Atlandı: base commit'te D5 MCP kilidi yok (ilk kurulum PR'ı)."
           fi
 
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "## Kümülatif Sürüklenme (Son 14 Gün · Bilgi Amaçlı)" >> "$GITHUB_STEP_SUMMARY"
-          python3 scripts/check_cumulative_drift.py --days 14 --threshold 0.35 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || true
+          python3 "$TS/check_cumulative_drift.py" --days 14 --threshold 0.35 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || true
 
           exit "$FAILED"
 
@@ -148,3 +197,37 @@ jobs:
           name: risk-classification-pr-${{ github.event.pull_request.number }}
           path: risk-classification.json
           if-no-files-found: ignore
+
+  static-analysis:
+    name: Statik Analiz (ruff + semgrep)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned analyzers
+        run: python3 -m pip install --disable-pip-version-check ruff==0.17.6 semgrep==1.188.0
+
+      - name: Ruff (hata sınıfı kurallar)
+        run: ruff check --select E9,F --output-format github .
+
+      # PR'ın kendi kuralları ile base kuralları BİRLİKTE uygulanır: PR kural ekleyebilir,
+      # ama base'de var olan bir kuralı silerek/gevşeterek kendini muaf tutamaz (K2).
+      - name: Semgrep (repoda sabit kurallar + base sürümü)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          semgrep scan --config .semgrep/ --error --metrics=off --disable-version-check .
+          if [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA:.semgrep" 2>/dev/null; then
+            mkdir -p "$RUNNER_TEMP/semgrep-rules"
+            git archive "$BASE_SHA" .semgrep | tar -x -C "$RUNNER_TEMP/semgrep-rules"
+            echo "Semgrep base kuralları çalıştırılıyor: ${BASE_SHA:0:10}"
+            semgrep scan --config "$RUNNER_TEMP/semgrep-rules/.semgrep/" --error --metrics=off --disable-version-check .
+          fi

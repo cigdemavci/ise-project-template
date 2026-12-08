@@ -1,0 +1,16 @@
+{
+  "_comment": "SPEC-001 K6 risk-gate matrix. Replace the GitHub logins with your lab's reviewers. HIGH needs 2 distinct people covering architecture AND security: with a single advisor, add a second reviewer (e.g. a senior PhD student) or high-risk PRs can only be merged through the Ruleset bypass.",
+  "levels": {
+    "low": {"min_approvals": 1, "groups": []},
+    "medium": {"min_approvals": 1, "groups": ["senior"]},
+    "high": {"min_approvals": 2, "groups": ["architecture", "security"]}
+  },
+  "groups": {
+    "senior": ["cigdemavci"],
+    "architecture": ["cigdemavci"],
+    "security": ["cigdemavci"]
+  },
+  "maintainers": ["cigdemavci"],
+  "upgrade_label": "risk:high",
+  "downgrade_label_prefix": "risk-override:"
+}

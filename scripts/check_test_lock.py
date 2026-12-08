@@ -5,13 +5,15 @@ Detects two classes of test manipulation:
 1. Any modification/deletion inside locked test directories:
    tests/contract/, tests/regression/, tests/negative/
    (unless ALLOW_LOCKED_TEST_CHANGE=true is set after explicit human approval).
-2. Test weakening in ANY test file under tests/:
+2. Test-infrastructure changes that can neutralise locked tests without touching them
+   (SPEC-001 K1): executable content in tests/**/__init__.py, any conftest.py,
+   sitecustomize.py / usercustomize.py, *.pth files and pytest/tox/setup.cfg config.
+3. Test weakening in ANY test file under tests:
    - Net removal of assertion statements (assert, self.assert*, expect()
    - Newly added test skips (@pytest.mark.skip, @unittest.skip, skipTest, .skip(, xit()
 """
 
 import argparse
-import os
 import re
 import subprocess
 import sys
@@ -27,6 +29,44 @@ LOCKED_TEST_PREFIXES = (
 ASSERT_PATTERN = re.compile(
     r"\b(assert\b|self\.assert\w+|assertEqual|assertTrue|assertFalse|assertRaises|expect\s*\()",
 )
+
+TEST_INFRA_BASENAMES = {
+    "conftest.py",
+    "sitecustomize.py",
+    "usercustomize.py",
+    "pytest.ini",
+    "tox.ini",
+    "setup.cfg",
+}
+
+
+def is_test_infra_path(path: str) -> bool:
+    """True for files that can change how tests are collected or executed."""
+    p = path.replace("\\", "/")
+    while p.startswith("./"):
+        p = p[2:]
+    base = p.rsplit("/", 1)[-1]
+    if base in TEST_INFRA_BASENAMES or base.endswith(".pth"):
+        return True
+    return p.startswith("tests/") and base == "__init__.py"
+
+
+def _has_executable_lines(lines: List[str]) -> bool:
+    for line in lines:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#"):
+            return True
+    return False
+
+
+def is_test_infra_change(path: str, added_lines: List[str], removed_lines: List[str]) -> bool:
+    """Test-infrastructure change, except a package marker that stays blank/comment-only."""
+    if not is_test_infra_path(path):
+        return False
+    if path.rsplit("/", 1)[-1] == "__init__.py":
+        return _has_executable_lines(added_lines) or _has_executable_lines(removed_lines)
+    return True
+
 
 SKIP_PATTERN = re.compile(
     r"(@pytest\.mark\.skip|@unittest\.skip|pytest\.skip\s*\(|self\.skipTest\s*\(|\.(skip|todo)\s*\(|\bxit\s*\(|\bxdescribe\s*\()",
@@ -45,6 +85,14 @@ def inspect_test_diff(
         while path.startswith("./"):
             path = path[2:]
 
+        added_lines, removed_lines = diff_lines_by_file.get(path, ([], []))
+
+        if is_test_infra_change(path, added_lines, removed_lines):
+            violations.append(
+                f"[TEST ALTYAPISI] {path} değiştirildi. Test toplama/çalıştırma altyapısı kilitli testleri "
+                "dokunmadan etkisiz kılabilir; lab sorumlusu incelemesi ve bypass gerekir (SPEC-001 K1)."
+            )
+
         if any(path.startswith(prefix) for prefix in LOCKED_TEST_PREFIXES):
             if not allow_locked_override:
                 violations.append(
@@ -54,8 +102,6 @@ def inspect_test_diff(
 
         if not path.startswith("tests/"):
             continue
-
-        added_lines, removed_lines = diff_lines_by_file.get(path, ([], []))
 
         added_asserts = sum(1 for line in added_lines if ASSERT_PATTERN.search(line))
         removed_asserts = sum(1 for line in removed_lines if ASSERT_PATTERN.search(line))

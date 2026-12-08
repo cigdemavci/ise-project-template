@@ -1,0 +1,69 @@
+# Vendored Semgrep rules for the static-analysis gate (SPEC-001 K7).
+# Kept in the repository (no registry download) and protected by CODEOWNERS:
+# a change here is classified HIGH risk. Add rules via a reviewed PR.
+rules:
+  - id: ise-subprocess-shell-true
+    languages: [python]
+    severity: ERROR
+    message: "subprocess ile shell=True komut enjeksiyonuna açıktır; argümanları liste olarak verin."
+    pattern-either:
+      - pattern: subprocess.$FUNC(..., shell=True, ...)
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+
+  - id: ise-eval-exec
+    languages: [python]
+    severity: ERROR
+    message: "eval/exec dinamik kod çalıştırır; agent tarafından üretilen girdiyle kullanılmamalı."
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+
+  - id: ise-unsafe-deserialization
+    languages: [python]
+    severity: ERROR
+    message: "Güvenilmeyen veriyi pickle/marshal/yaml.load ile açmak kod çalıştırabilir; yaml.safe_load veya JSON kullanın."
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+      - pattern: marshal.loads(...)
+      - patterns:
+          - pattern: yaml.load(...)
+          - pattern-not: yaml.load(..., Loader=yaml.SafeLoader, ...)
+          - pattern-not: yaml.load(..., Loader=yaml.CSafeLoader, ...)
+
+  - id: ise-tls-verification-disabled
+    languages: [python]
+    severity: ERROR
+    message: "TLS doğrulaması kapatılmış; ortadaki adam saldırısına açık."
+    pattern-either:
+      - pattern: requests.$FUNC(..., verify=False, ...)
+      - pattern: httpx.$FUNC(..., verify=False, ...)
+      - pattern: ssl._create_unverified_context(...)
+
+  - id: ise-insecure-tempfile
+    languages: [python]
+    severity: WARNING
+    message: "tempfile.mktemp yarış durumuna açıktır; NamedTemporaryFile veya mkstemp kullanın."
+    pattern: tempfile.mktemp(...)
+
+  - id: ise-broad-except-pass
+    languages: [python]
+    severity: WARNING
+    message: "Geniş except + pass hatayı yutar (AGENTS.md: semptom bastırma yasağı); kök nedeni çözün veya özel istisnayı yakalayın."
+    pattern-either:
+      - pattern: |
+          try:
+              ...
+          except:
+              pass
+      - pattern: |
+          try:
+              ...
+          except Exception:
+              pass
+      - pattern: |
+          try:
+              ...
+          except BaseException:
+              pass
