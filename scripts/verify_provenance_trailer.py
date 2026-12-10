@@ -198,6 +198,11 @@ def fetch_commits(base: str, head: str, cwd: str | None = None) -> List[Tuple[st
     return results
 
 
+def commits_record_ai(commit_msgs: Sequence[str]) -> bool:
+    """True if any commit records AI involvement: a `Model-ID:` trailer or an AI `Co-Authored-By:` line."""
+    return any("Model-ID" in parse_trailers(m) or AI_COAUTHOR_RE.search(m) for m in commit_msgs)
+
+
 def pr_body_declares_ai(pr_body: str) -> bool:
     return bool(re.search(r"\[[xX]\]\s*`?(ai-generated|ai-assisted)`?", pr_body, flags=re.IGNORECASE))
 
@@ -220,10 +225,7 @@ def main() -> int:
 
     commits = fetch_commits(args.base, args.head, cwd=args.cwd)
     all_violations: List[str] = []
-    any_model_id = False
     for sha, sig, msg in commits:
-        if "Model-ID" in parse_trailers(msg):
-            any_model_id = True
         all_violations.extend(
             validate_commit_provenance(
                 sha,
@@ -239,10 +241,11 @@ def main() -> int:
 
     import os
     pr_body = os.environ.get(args.pr_body_env, "")
-    if pr_body_declares_ai(pr_body) and not any_model_id:
+    if pr_body_declares_ai(pr_body) and not commits_record_ai([msg for _, _, msg in commits]):
         all_violations.append(
             "[KÖKEN UYUŞMAZLIĞI] PR açıklamasında `ai-generated` veya `ai-assisted` işaretli ancak "
-            "commit'lerde `Model-ID:` trailer'ı bulunamadı (bkz. .githooks/prepare-commit-msg)."
+            "commit'lerde ne `Model-ID:` trailer'ı ne de yapay zekâ `Co-Authored-By:` satırı bulundu "
+            "(bkz. .githooks/prepare-commit-msg)."
         )
 
     if not all_violations:
