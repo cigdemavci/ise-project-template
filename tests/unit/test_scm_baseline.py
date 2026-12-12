@@ -453,6 +453,14 @@ class TestS1ScopeHardening(unittest.TestCase):
         _write(repo, "lib/__init__.py", "")
         _write(repo, "lib/m.py", "def f(a, b):\n    return a\n")
         _write(repo, "tests/__init__.py", "")
+        # A real test: without it the scope tests below passed only because an
+        # empty suite "killed" every mutant (W3, found while fixing W1/W2).
+        _write(
+            repo,
+            "tests/test_m.py",
+            "import unittest\nfrom lib.m import f\n\n\nclass T(unittest.TestCase):\n"
+            "    def test_f(self):\n        self.assertEqual(f(2, 3), 5)\n",
+        )
         _commit(repo, "base")
         _write(repo, "lib/m.py", "def f(a, b):\n    return a + b\n")
         _commit(repo, "head")
