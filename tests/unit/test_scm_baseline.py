@@ -102,7 +102,10 @@ class TestS1SourceDirNotVacuous(unittest.TestCase):
             _write(repo, "lib/m.py", "def f(a, b):\n    return a + b\n")
             _commit(repo, "head")
             res = self._run(repo)
-            self.assertEqual(res.returncode, 0, res.stdout)
+            # Changed in the W1 fix: this test first expected exit 0 (outside code only
+            # listed). That was the vacuous pass itself; it must now fail and name the file.
+            self.assertNotEqual(res.returncode, 0, res.stdout)
+            self.assertIn("KANITSIZ", res.stdout)
             self.assertIn("lib/m.py", res.stdout)
 
     def test_source_dir_without_python_files_fails_closed(self) -> None:
@@ -321,7 +324,8 @@ class TestS3AgentWorktree(unittest.TestCase):
             self.assertNotEqual(get(repo, "--local", "--get", "user.email").returncode, 0)
             # Global config is byte-for-byte unchanged.
             self.assertEqual(pathlib.Path(env["GIT_CONFIG_GLOBAL"]).read_text(encoding="utf-8"), gcfg_before)
-            self.assertEqual(get(wt, "--get", "commit.gpgsign").stdout.strip(), "")
+            # SCM-02: signing is switched off explicitly, not merely left unset (D4 finding 2).
+            self.assertEqual(get(wt, "--get", "commit.gpgsign").stdout.strip(), "false")
             self.assertEqual(get(wt, "--get", "user.signingkey").stdout.strip(), "")
             branch = subprocess.check_output(["git", "branch", "--show-current"], cwd=wt, text=True, env=env)
             self.assertEqual(branch.strip(), "claude/task-1")
@@ -358,6 +362,34 @@ class TestS3AgentWorktree(unittest.TestCase):
             self.assertNotEqual(res.returncode, 0)
 
 
+    def test_owner_global_signing_is_not_inherited(self) -> None:
+        """D4 finding 2: owner's commit.gpgsign=true must not sign agent commits."""
+        with tempfile.TemporaryDirectory() as td:
+            env = self._env(td)
+            gcfg = pathlib.Path(env["GIT_CONFIG_GLOBAL"])
+            gcfg.write_text(
+                gcfg.read_text(encoding="utf-8")
+                + "\tsigningkey = /nonexistent/owner-key\n[commit]\n\tgpgsign = true\n[tag]\n\tgpgsign = true\n",
+                encoding="utf-8",
+            )
+            repo = _init(td)
+            _write(repo, "README.md", "x\n")
+            _git(repo, "add", "-A")
+            subprocess.check_call(["git", *GIT_ID, "commit", "-q", "-m", "base"], cwd=repo, env=env)  # setup only: unsigned
+            wt = pathlib.Path(td) / "wt-sign"
+            res = self._run(repo, env, "--agent", "a", "--email", "a@example.invalid", "--branch", "a/t", "--path", str(wt))
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            get = lambda where, key: subprocess.run(  # noqa: E731
+                ["git", "config", "--get", key], cwd=where, capture_output=True, text=True, env=env
+            ).stdout.strip()
+            self.assertEqual(get(wt, "commit.gpgsign"), "false")
+            self.assertEqual(get(wt, "tag.gpgsign"), "false")
+            self.assertEqual(get(repo, "commit.gpgsign"), "true")  # owner's checkout unchanged
+            c = subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "agent"], cwd=wt,
+                               capture_output=True, text=True, env=env)
+            self.assertEqual(c.returncode, 0, c.stderr)  # would fail trying the owner's (missing) key
+
+
 # ---------------------------------------------------------------- S4 ----
 class TestS4GitConfigBaseline(unittest.TestCase):
     """SCM-06 / SCM-08: opt-in baseline config, no identity or secrets."""
@@ -391,6 +423,159 @@ class TestS4GitConfigBaseline(unittest.TestCase):
         self.assertNotIn("gpg.format", e)
 
 
+# ------------------------------------------- S1 follow-up (D4 + W1/W2) ----
+class TestS1ScopeHardening(unittest.TestCase):
+    """D4 finding 3 (./ prefix), W1 (code outside scope), W2 (scope from base file)."""
+
+    _run = TestS1SourceDirNotVacuous._run
+    _lib_repo = TestS1SourceDirNotVacuous._lib_repo
+
+    def test_dot_slash_source_dir_still_mutates(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._lib_repo(td)
+            res = self._run(repo, "--source-dir", "./lib")
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("mutant öldürüldü", res.stdout)
+            self.assertNotIn("TEMİZ", res.stdout)
+
+    def test_dot_source_dir_means_whole_repo_without_tests(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._lib_repo(td)
+            res = self._run(repo, "--source-dir", ".")
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("mutant öldürüldü", res.stdout)
+            self.assertNotIn("tests/test_m.py", res.stdout)
+
+    def _dummy_src_repo(self, td: str) -> pathlib.Path:
+        """W1: src/ holds only an empty __init__.py; the real change is in lib/."""
+        repo = _init(td)
+        _write(repo, "src/__init__.py", "")
+        _write(repo, "lib/__init__.py", "")
+        _write(repo, "lib/m.py", "def f(a, b):\n    return a\n")
+        _write(repo, "tests/__init__.py", "")
+        _commit(repo, "base")
+        _write(repo, "lib/m.py", "def f(a, b):\n    return a + b\n")
+        _commit(repo, "head")
+        return repo
+
+    def test_changed_code_outside_scope_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._dummy_src_repo(td)
+            res = self._run(repo)
+            self.assertNotEqual(res.returncode, 0, res.stdout)
+            self.assertIn("KANITSIZ", res.stdout)
+            self.assertIn("lib/m.py", res.stdout)
+
+    def test_test_files_outside_scope_do_not_fail(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = _init(td)
+            _write(repo, "src/__init__.py", "")
+            _write(repo, "src/m.py", "def f():\n    return 1\n")
+            _write(repo, "tests/__init__.py", "")
+            _commit(repo, "base")
+            _write(repo, "tests/test_x.py", "import unittest\n")
+            _write(repo, "pkg/test_y.py", "X = 1\n")
+            _write(repo, "pkg/z_test.py", "X = 1\n")
+            _write(repo, "pkg/conftest.py", "X = 1\n")
+            _commit(repo, "head")
+            res = self._run(repo)
+            self.assertEqual(res.returncode, 0, res.stdout)
+
+    def _scope(self, repo: pathlib.Path, text: str) -> str:
+        p = repo.parent / "scope.txt"
+        p.write_text(text, encoding="utf-8")
+        return str(p)
+
+    def test_exempt_pattern_allows_reviewed_outside_code(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._dummy_src_repo(td)
+            scope = self._scope(repo, "source: src\nexempt: lib/*  # yalnız gösterim kodu\n")
+            res = self._run(repo, "--scope-file", scope)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("lib/m.py", res.stdout)  # still visible to the reviewer
+
+    def test_scope_file_sources_are_used(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._dummy_src_repo(td)
+            scope = self._scope(repo, "# yorum\nsource: src\nsource: lib\n")
+            res = self._run(repo, "--scope-file", scope)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("mutant öldürüldü", res.stdout)
+
+    def test_scope_file_overrides_environment(self) -> None:
+        """W2: a PR-controlled env var cannot redirect a scope fixed in the base file."""
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._dummy_src_repo(td)
+            scope = self._scope(repo, "source: lib\n")
+            _write(repo, "decoy/__init__.py", "")
+            res = self._run(repo, "--scope-file", scope, env_dir="decoy")
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("mutant öldürüldü", res.stdout)
+
+    def test_scope_file_without_source_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._dummy_src_repo(td)
+            scope = self._scope(repo, "exempt: lib/*\n")
+            res = self._run(repo, "--scope-file", scope)
+            self.assertNotEqual(res.returncode, 0, res.stdout)
+            self.assertIn("KANITSIZ", res.stdout)
+
+    def test_missing_scope_file_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._dummy_src_repo(td)
+            res = self._run(repo, "--scope-file", str(repo.parent / "absent.txt"))
+            self.assertNotEqual(res.returncode, 0, res.stdout)
+            self.assertIn("KANITSIZ", res.stdout)
+
+    def test_template_scope_file_exists_and_names_src(self) -> None:
+        text = (REPO_ROOT / "docs" / "policy" / "mutation-scope.txt").read_text(encoding="utf-8")
+        self.assertRegex(text, r"(?m)^source:\s*src\s*$")
+
+
+class TestS2Hardening(unittest.TestCase):
+    """D4 findings 1 (prefixed IDs) and 4 (invalid revision)."""
+
+    def test_prefixed_ids_are_entries(self) -> None:
+        from scripts.check_append_only_log import check_log, split_entries
+
+        base = BASE_LOG.replace("LOG-", "AIOS-LOG-")
+        _, entries = split_entries(base)
+        self.assertEqual([e for e, _ in entries], ["AIOS-LOG-0001", "AIOS-LOG-0002"])
+        self.assertEqual(check_log(base, base + "\n## AIOS-LOG-0003 — x\n"), [])
+        self.assertTrue(check_log(base, base.replace("- one", "- 1")))
+        self.assertTrue(check_log(base, base + "\n## AIOS-LOG-0001 — dup\n"))
+
+    def _repo(self, td: str) -> pathlib.Path:
+        repo = _init(td)
+        _write(repo, "docs/log.md", BASE_LOG)
+        _commit(repo, "base")
+        _write(repo, "docs/log.md", BASE_LOG.replace("- two", "- 2"))
+        _commit(repo, "head")
+        return repo
+
+    def _run(self, repo: pathlib.Path, base: str, head: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(REPO_ROOT / "scripts" / "check_append_only_log.py"),
+             "--base", base, "--head", head, "--cwd", str(repo), "docs/log.md"],
+            capture_output=True, text=True,
+        )
+
+    def test_invalid_base_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._repo(td)
+            res = self._run(repo, "deadbeef", "HEAD")
+            self.assertNotEqual(res.returncode, 0, res.stdout)
+            self.assertIn("KANITSIZ", res.stdout + res.stderr)
+            self.assertNotIn("TEMİZ", res.stdout)
+
+    def test_invalid_head_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._repo(td)
+            res = self._run(repo, "HEAD~1", "no-such-ref")
+            self.assertNotEqual(res.returncode, 0, res.stdout)
+            self.assertIn("KANITSIZ", res.stdout + res.stderr)
+
+
 # ---------------------------------------------------------------- CI ----
 class TestCiWiring(unittest.TestCase):
     def test_workflows_run_append_only_check_and_pass_source_dir(self) -> None:
@@ -404,6 +589,12 @@ class TestCiWiring(unittest.TestCase):
     def test_append_only_list_read_from_base(self) -> None:
         text = (REPO_ROOT / ".github" / "workflows" / "assurance-gates.yml").read_text(encoding="utf-8")
         self.assertIn("$TRUSTED/docs/policy/append-only-logs.txt", text)
+
+    def test_mutation_scope_read_from_base(self) -> None:
+        text = (REPO_ROOT / ".github" / "workflows" / "assurance-gates.yml").read_text(encoding="utf-8")
+        self.assertIn('--scope-file "$TRUSTED/docs/policy/mutation-scope.txt"', text)
+        reusable = (REPO_ROOT / ".github" / "workflows" / "reusable-assurance-gates.yml").read_text(encoding="utf-8")
+        self.assertIn('git show "$BASE_SHA:docs/policy/mutation-scope.txt"', reusable)
 
 
 if __name__ == "__main__":
