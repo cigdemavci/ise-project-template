@@ -14,6 +14,10 @@ Between the base and the head revision:
 A file that does not exist in base is only checked for duplicate IDs.
 Trailing whitespace at the end of an entry is ignored, so appending a new
 entry after a file that lacked a final newline is not reported as an edit.
+
+Independent-review fixes: the default pattern also accepts project-prefixed IDs
+(`AIOS-LOG-0001`), and an unresolvable --base/--head revision is KANITSIZ (exit 2)
+instead of being read as "file absent in base".
 Zero dependencies; reads revisions through `git show`.
 """
 from __future__ import annotations
@@ -25,7 +29,7 @@ import sys
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-DEFAULT_PATTERN = r"^## (LOG-\d+)\b"
+DEFAULT_PATTERN = r"^## ((?:[A-Z][A-Z0-9]*-)*LOG-\d+)\b"
 
 
 def split_entries(text: str, pattern: str = DEFAULT_PATTERN) -> Tuple[str, List[Tuple[str, str]]]:
@@ -81,11 +85,24 @@ def check_log(base: Optional[str], head: Optional[str], pattern: str = DEFAULT_P
     return violations
 
 
+def _rev_ok(cwd: str, rev: str) -> bool:
+    res = subprocess.run(
+        ["git", "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"], cwd=cwd, capture_output=True, text=True
+    )
+    return res.returncode == 0
+
+
 def _read_rev(cwd: str, rev: str, path: str) -> Optional[str]:
+    """File text at a verified revision; None only if the path does not exist there."""
+    exists = subprocess.run(["git", "cat-file", "-e", f"{rev}:{path}"], cwd=cwd, capture_output=True)
+    if exists.returncode != 0:
+        return None
     res = subprocess.run(
         ["git", "show", f"{rev}:{path}"], cwd=cwd, capture_output=True, text=True, encoding="utf-8"
     )
-    return res.stdout if res.returncode == 0 else None
+    if res.returncode != 0:
+        raise RuntimeError(f"`{rev}:{path}` okunamadı: {res.stderr.strip()}")
+    return res.stdout
 
 
 def _read_worktree(cwd: str, path: str) -> Optional[str]:
@@ -104,9 +121,20 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     failed = False
     print("Yalnız Sona Eklenen Kayıt Denetimi (SCM-03)")
+    for label, rev in (("--base", args.base), ("--head", args.head)):
+        if rev is not None and not _rev_ok(args.cwd, rev):
+            print(
+                f"KANITSIZ: {label} `{rev}` geçerli bir commit değil (sığ klon veya yanlış revizyon?). "
+                "Geçmiş kayıtlar denetlenemedi; sonuç geçti sayılmaz."
+            )
+            return 2
     for path in args.files:
-        base = _read_rev(args.cwd, args.base, path)
-        head = _read_rev(args.cwd, args.head, path) if args.head else _read_worktree(args.cwd, path)
+        try:
+            base = _read_rev(args.cwd, args.base, path)
+            head = _read_rev(args.cwd, args.head, path) if args.head else _read_worktree(args.cwd, path)
+        except RuntimeError as exc:
+            print(f"KANITSIZ: {exc}")
+            return 2
         problems = check_log(base, head, args.pattern)
         if problems:
             failed = True

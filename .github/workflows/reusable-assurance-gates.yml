@@ -35,7 +35,7 @@ on:
         required: false
         default: "0.80"
       mutation_source_dir:
-        description: "Mutasyona girecek kaynak dizini (SPEC-002 S1; yoksa veya boşsa kapı KANITSIZ döner)"
+        description: "Mutasyona girecek kaynak dizini (SPEC-002 S1; yoksa veya boşsa kapı KANITSIZ döner). Projenin base commit'inde docs/policy/mutation-scope.txt varsa yok sayılır."
         type: string
         required: false
         default: "src"
@@ -156,12 +156,19 @@ jobs:
           if grep -Eq "^Risk Düzeyi: (MEDIUM|HIGH)" /tmp/risk_out.txt; then
             echo "" >> "$GITHUB_STEP_SUMMARY"
             echo "## Diff Tabanlı Mutation Testi (Sn2 / D2)" >> "$GITHUB_STEP_SUMMARY"
+            # SPEC-002 W2: projenin kapsam dosyası PROJENİN base commit'inden okunur;
+            # dosya varken mutation_source_dir girdisi yok sayılır.
+            SCOPE_ARGS=()
+            if git show "$BASE_SHA:docs/policy/mutation-scope.txt" > "$RUNNER_TEMP/mutation-scope.txt" 2>/dev/null \
+               && grep -q -- --scope-file "$CP_SCRIPTS/run_diff_mutation.py"; then
+              SCOPE_ARGS=(--scope-file "$RUNNER_TEMP/mutation-scope.txt")
+            fi
             if [ -f docs/adr/ADR-001-mutation-threshold.md ]; then
-              if ! python3 "$CP_SCRIPTS/run_diff_mutation.py" --base "$BASE_SHA" --head "$HEAD_SHA" --threshold-adr docs/adr/ADR-001-mutation-threshold.md 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+              if ! python3 "$CP_SCRIPTS/run_diff_mutation.py" --base "$BASE_SHA" --head "$HEAD_SHA" --threshold-adr docs/adr/ADR-001-mutation-threshold.md "${SCOPE_ARGS[@]}" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
                 FAILED=1
               fi
             else
-              if ! python3 "$CP_SCRIPTS/run_diff_mutation.py" --base "$BASE_SHA" --head "$HEAD_SHA" --threshold "${{ inputs.mutation_threshold }}" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+              if ! python3 "$CP_SCRIPTS/run_diff_mutation.py" --base "$BASE_SHA" --head "$HEAD_SHA" --threshold "${{ inputs.mutation_threshold }}" "${SCOPE_ARGS[@]}" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
                 FAILED=1
               fi
             fi

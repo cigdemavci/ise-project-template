@@ -129,9 +129,14 @@ jobs:
           if grep -Eq "^Risk Düzeyi: (MEDIUM|HIGH)" /tmp/risk_out.txt; then
             echo "" >> "$GITHUB_STEP_SUMMARY"
             echo "## Diff Tabanlı Mutation Testi (Sn2 / D2 — ADR-001)" >> "$GITHUB_STEP_SUMMARY"
-            if ! python3 "$TS/run_diff_mutation.py" --base "$BASE_SHA" --head "$HEAD_SHA" \
-                --threshold-adr "$TRUSTED/docs/adr/ADR-001-mutation-threshold.md" \
-                --excluded "$TRUSTED/docs/policy/excluded-mutants.md" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+            MUT_ARGS=(--base "$BASE_SHA" --head "$HEAD_SHA"
+              --threshold-adr "$TRUSTED/docs/adr/ADR-001-mutation-threshold.md"
+              --excluded "$TRUSTED/docs/policy/excluded-mutants.md")
+            # SPEC-002 W2: kapsam base commit'ten okunur; dosya varken MUTATION_SOURCE_DIR yok sayılır.
+            if [ -f "$TRUSTED/docs/policy/mutation-scope.txt" ] && has_flag run_diff_mutation.py --scope-file; then
+              MUT_ARGS+=(--scope-file "$TRUSTED/docs/policy/mutation-scope.txt")
+            fi
+            if ! python3 "$TS/run_diff_mutation.py" "${MUT_ARGS[@]}" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
               FAILED=1
             fi
           fi

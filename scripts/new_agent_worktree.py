@@ -7,8 +7,12 @@ to that worktree only:
 
 - the main checkout keeps the owner's identity;
 - the user's global config (~/.gitconfig) is never written;
-- no signing key or `commit.gpgsign` is set: a signature proves which key
-  made a commit, not that a human approved it (SCM-02).
+- signing is switched off in the worktree (`commit.gpgsign=false`,
+  `tag.gpgsign=false`) so the owner's global signing config is not inherited and
+  agent commits are never signed with the owner's key; no signing key is set.
+  A signature proves which key made a commit, not that a human approved it (SCM-02).
+  Limit: an agent process that can reach the owner's ssh-agent/gpg-agent can still
+  run `git commit -S`; run agents without access to the owner's key agent.
 
 Refuses protected branches (main, master), an existing branch and an existing
 path. The e-mail must be given explicitly; it is never guessed.
@@ -82,6 +86,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         _git(path, "config", "--worktree", "user.name", f"{args.agent} (agent)")
         _git(path, "config", "--worktree", "user.email", args.email)
+        _git(path, "config", "--worktree", "commit.gpgsign", "false")
+        _git(path, "config", "--worktree", "tag.gpgsign", "false")
     except subprocess.CalledProcessError as exc:
         _git(root, "worktree", "remove", "--force", path, check=False)
         _git(root, "branch", "-D", branch, check=False)
@@ -91,7 +97,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     print(f"- Klasör: {path}")
     print(f"- Dal: {branch} (başlangıç: {args.base})")
     print(f"- Kimlik (yalnız bu worktree): {args.agent} (agent) <{args.email}>")
-    print("- Genel ~/.gitconfig değiştirilmedi; imzalama ayarı yapılmadı.")
+    print("- Genel ~/.gitconfig değiştirilmedi; bu worktree'de imzalama kapalı (sahibin anahtarı kullanılmaz).")
     print(f"- İş bitince: git worktree remove {path}")
     return 0
 

@@ -18,14 +18,23 @@ SPEC-002 S1 (SCM-05, PASS_VACUOUS): the source directory is configurable
 (`--source-dir`, else `MUTATION_SOURCE_DIR`, else `src`). In diff mode a missing,
 empty (no `.py`) or out-of-repo source directory is KANITSIZ and fails instead of
 reporting a clean result; changed Python files outside it are listed for the reviewer.
+
+SPEC-002 follow-up (independent review D4 + self-review W1/W2):
+- source paths are normalised (`./aios` == `aios`; `.` = whole repo, tests excluded);
+- a changed non-test `.py` outside every source dir fails KANITSIZ unless an
+  `exempt:` pattern in the scope file names it (W1);
+- `--scope-file` (CI passes the BASE commit's docs/policy/mutation-scope.txt) fixes
+  the source dirs; when given, MUTATION_SOURCE_DIR is ignored (W2).
 """
 from __future__ import annotations
 
 import argparse
 import ast
 import copy
+import fnmatch
 import glob
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -55,9 +64,59 @@ BOOL_SWAPS = {
 }
 
 
+def normalize_source_dir(source_dir: str) -> str:
+    """`./aios/` -> `aios`; `.` -> `` (repository root). Raises ValueError outside the repo."""
+    raw = source_dir.replace("\\", "/").strip()
+    if not raw or raw.startswith("/") or os.path.isabs(raw):
+        raise ValueError(f"kaynak dizini depo içinde göreli bir yol olmalı: `{source_dir}`")
+    norm = posixpath.normpath(raw)
+    if norm == ".." or norm.startswith("../"):
+        raise ValueError(f"kaynak dizini depo dışını gösteriyor: `{source_dir}`")
+    return "" if norm == "." else norm
+
+
+def _prefix(norm: str) -> str:
+    return norm + "/" if norm else ""
+
+
+def is_test_path(path: str) -> bool:
+    parts = path.split("/")
+    name = parts[-1]
+    return (
+        "tests" in parts[:-1]
+        or name.startswith("test_")
+        or name.endswith("_test.py")
+        or name == "conftest.py"
+    )
+
+
+def load_scope_file(path: str) -> Tuple[List[str], List[str]]:
+    """Read `source:` and `exempt:` lines; `#` starts a comment. Raises ValueError if unusable."""
+    if not os.path.isfile(path):
+        raise ValueError(f"kapsam dosyası yok: `{path}`")
+    sources: List[str] = []
+    exempts: List[str] = []
+    with open(path, encoding="utf-8") as f:
+        for raw in f:
+            line = raw.split("#", 1)[0].strip()
+            if not line:
+                continue
+            key, _, value = line.partition(":")
+            key, value = key.strip().lower(), value.strip()
+            if key == "source" and value:
+                sources.append(value)
+            elif key == "exempt" and value:
+                exempts.append(value)
+            else:
+                raise ValueError(f"kapsam dosyasında anlaşılmayan satır: `{raw.strip()}`")
+    if not sources:
+        raise ValueError(f"kapsam dosyasında `source:` satırı yok: `{path}`")
+    return sources, exempts
+
+
 def parse_changed_src_lines(diff_text: str, source_dir: str = "src") -> Dict[str, Set[int]]:
     """Return {src_file_path: {1-indexed added/modified line numbers}} under `source_dir`."""
-    prefix = source_dir.strip("/") + "/"
+    prefix = _prefix(normalize_source_dir(source_dir))
     changed: Dict[str, Set[int]] = {}
     current_file = ""
     for line in diff_text.splitlines():
@@ -246,19 +305,22 @@ def changed_python_files(diff_text: str) -> List[str]:
 
 def source_dir_problem(cwd: str, source_dir: str) -> str:
     """Return a reason the source directory cannot back a mutation result, or ''."""
-    norm = source_dir.replace("\\", "/").strip()
-    if not norm or os.path.isabs(norm) or ".." in norm.split("/"):
-        return f"kaynak dizini depo içinde göreli bir yol olmalı: `{source_dir}`"
+    try:
+        norm = normalize_source_dir(source_dir)
+    except ValueError as exc:
+        return str(exc)
     root = os.path.realpath(cwd)
-    full = os.path.realpath(os.path.join(root, norm))
+    full = os.path.realpath(os.path.join(root, norm)) if norm else root
     if full != root and not full.startswith(root + os.sep):
         return f"kaynak dizini depo dışını gösteriyor: `{source_dir}`"
     if not os.path.isdir(full):
         return f"kaynak dizini yok: `{norm}`"
-    for _dirpath, _dirs, files in os.walk(full):
-        if any(f.endswith(".py") for f in files):
-            return ""
-    return f"kaynak dizininde hiç .py dosyası yok: `{norm}`"
+    for dirpath, _dirs, files in os.walk(full):
+        rel = os.path.relpath(dirpath, root).replace(os.sep, "/")
+        for f in files:
+            if f.endswith(".py") and not is_test_path(f"{rel}/{f}" if rel != "." else f):
+                return ""
+    return f"kaynak dizininde test dışı hiç .py dosyası yok: `{norm or '.'}`"
 
 
 def main() -> int:
@@ -273,8 +335,13 @@ def main() -> int:
     parser.add_argument("--mutant-timeout", type=int, default=30, help="Seconds per mutant; a timeout counts as killed.")
     parser.add_argument(
         "--source-dir",
-        default=os.environ.get("MUTATION_SOURCE_DIR") or "src",
-        help="Mutasyona girecek kaynak dizini (varsayılan: MUTATION_SOURCE_DIR veya src).",
+        default=None,
+        help="Mutasyona girecek kaynak dizini. Öncelik: bu seçenek > --scope-file > MUTATION_SOURCE_DIR > src.",
+    )
+    parser.add_argument(
+        "--scope-file",
+        default=None,
+        help="`source:` ve `exempt:` satırları içeren kapsam dosyası (CI: base commit'teki docs/policy/mutation-scope.txt).",
     )
     args = parser.parse_args()
 
@@ -287,36 +354,71 @@ def main() -> int:
         for fp in args.files:
             target_map[fp] = None
     elif args.base and args.head:
-        problem = source_dir_problem(cwd, args.source_dir)
-        if problem:
-            print(f"Diff Tabanlı Mutation Testi (Sn2): KANITSIZ — {problem}.")
+        def vacuous(reason: str) -> int:
+            print(f"Diff Tabanlı Mutation Testi (Sn2): KANITSIZ — {reason}.")
             print(
-                "- Boş geçiş (PASS_VACUOUS) kabul edilmez. Gerçek kod dizinini `--source-dir` "
-                "veya `MUTATION_SOURCE_DIR` ile belirtin."
+                "- Boş geçiş (PASS_VACUOUS) kabul edilmez. Gerçek kod dizinini `--source-dir`, "
+                "`docs/policy/mutation-scope.txt` veya `MUTATION_SOURCE_DIR` ile belirtin."
             )
             return 1
+
+        exempts: List[str] = []
+        if args.source_dir is not None:
+            sources = [args.source_dir]
+        elif args.scope_file:
+            scope_path = args.scope_file if os.path.isabs(args.scope_file) else os.path.join(cwd, args.scope_file)
+            try:
+                sources, exempts = load_scope_file(scope_path)
+            except ValueError as exc:
+                return vacuous(str(exc))
+            print(f"- Kapsam dosyası kullanıldı; MUTATION_SOURCE_DIR yok sayıldı: `{args.scope_file}`")
+        else:
+            sources = [os.environ.get("MUTATION_SOURCE_DIR") or "src"]
+        for src_dir in sources:
+            problem = source_dir_problem(cwd, src_dir)
+            if problem:
+                return vacuous(problem)
+        prefixes = [_prefix(normalize_source_dir(d)) for d in sources]
+
         diff_text = subprocess.check_output(
             ["git", "diff", "--no-renames", "-U0", f"{args.base}...{args.head}"],
             text=True,
             cwd=cwd,
         )
-        prefix = args.source_dir.strip().strip("/") + "/"
-        outside = [
-            p for p in changed_python_files(diff_text)
-            if not p.startswith(prefix) and not p.startswith("tests/") and "/tests/" not in p
-        ]
-        if outside:
-            print(f"- Bilgi: `{prefix}` dışında değişen Python dosyaları mutasyona girmedi:")
-            for p in outside:
-                print(f"  - `{p}`")
-        for fp, lines in parse_changed_src_lines(diff_text, args.source_dir.strip()).items():
-            if os.path.exists(os.path.join(cwd, fp)):
+        exempted: List[str] = []
+        unscoped: List[str] = []
+        for fp, lines in parse_changed_src_lines(diff_text, ".").items():
+            if is_test_path(fp) or not os.path.exists(os.path.join(cwd, fp)):
+                continue
+            if any(fp.startswith(px) for px in prefixes):
                 target_map[fp] = lines
+            elif any(fnmatch.fnmatchcase(fp, pat) for pat in exempts):
+                exempted.append(fp)
+            else:
+                unscoped.append(fp)
+        shown = ", ".join(f"`{px or './'}`" for px in prefixes)
+        if exempted:
+            print("- İnsan onaylı kapsam muafiyeti (mutasyona girmedi):")
+            for fp in exempted:
+                print(f"  - `{fp}`")
+        if unscoped:
+            print(
+                f"Diff Tabanlı Mutation Testi (Sn2): KANITSIZ — kaynak dizinleri ({shown}) dışında "
+                "değişen, test olmayan ve muafiyeti bulunmayan Python kodu var:"
+            )
+            for fp in unscoped:
+                print(f"  - `{fp}`")
+            print(
+                "- Bu kod sınanmadan geçemez. Dizini kapsam dosyasına `source:` olarak ekleyin "
+                "veya gerekçesiyle `exempt:` kaydı açın (insan onaylı, base commit'ten okunur)."
+            )
+            return 1
     else:
         parser.error("--files veya --base/--head belirtilmelidir.")
 
     if not target_map:
-        print(f"Diff Tabanlı Mutation Testi (Sn2): TEMİZ (değişen {args.source_dir.strip().strip('/')}/*.py yok).")
+        label = shown if args.base and args.head and not args.files else "`src/`"
+        print(f"Diff Tabanlı Mutation Testi (Sn2): TEMİZ (kaynak dizinlerinde ({label}) değişen .py yok).")
         return 0
 
     excluded_path = args.excluded if os.path.isabs(args.excluded) else os.path.join(cwd, args.excluded)
