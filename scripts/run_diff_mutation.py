@@ -25,6 +25,9 @@ SPEC-002 follow-up (independent review D4 + self-review W1/W2):
   `exempt:` pattern in the scope file names it (W1);
 - `--scope-file` (CI passes the BASE commit's docs/policy/mutation-scope.txt) fixes
   the source dirs; when given, MUTATION_SOURCE_DIR is ignored (W2).
+- W3: before any mutant runs, the suite runs once on unmutated code. If no test
+  ran (exit 5 / "Ran 0 tests") or it already fails, the result is KANITSIZ:
+  a non-zero exit would otherwise count every mutant as killed.
 """
 from __future__ import annotations
 
@@ -236,6 +239,26 @@ def _purge_bytecode(abs_path: str) -> None:
             pass
 
 
+RAN_RE = re.compile(r"^Ran (\d+) tests? in", re.MULTILINE)
+
+
+def baseline_problem(test_cmd: Sequence[str], cwd: str, timeout: int) -> str:
+    """Run the suite on unmutated code; return why it cannot kill mutants, or ''."""
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    try:
+        proc = subprocess.run(list(test_cmd), cwd=cwd, capture_output=True, text=True, timeout=timeout, env=env)
+    except subprocess.TimeoutExpired:
+        return f"testler bozmasız kodda {timeout} sn içinde bitmedi"
+    out = proc.stdout + proc.stderr
+    ran = RAN_RE.search(out)
+    if proc.returncode == 5 or (ran is not None and int(ran.group(1)) == 0):
+        return "hiç test çalışmadı; mutantları öldürecek test yok"
+    if proc.returncode != 0:
+        tail = " | ".join(line for line in out.strip().splitlines()[-3:])
+        return f"testler bozmasız kodda zaten başarısız (çıkış {proc.returncode}): {tail}"
+    return ""
+
+
 def run_mutation_on_file(
     file_path: str,
     target_lines: Set[int] | None,
@@ -424,6 +447,18 @@ def main() -> int:
     excluded_path = args.excluded if os.path.isabs(args.excluded) else os.path.join(cwd, args.excluded)
     excluded = load_excluded_mutants(excluded_path)
     test_cmd = [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests"]
+
+    # W3: a suite that runs no test, or already fails, "kills" every mutant.
+    pending = 0
+    for fp, lines in target_map.items():
+        with open(os.path.join(cwd, fp), "r", encoding="utf-8") as f:
+            pending += sum(1 for mid, _ in generate_mutants(f.read(), fp, target_lines=lines) if mid not in excluded)
+    if pending:
+        problem = baseline_problem(test_cmd, cwd, args.mutant_timeout * 4)
+        if problem:
+            print(f"Diff Tabanlı Mutation Testi (Sn2): KANITSIZ — {problem}.")
+            print("- Mutant skoru hesaplanmadı: öldürülen mutant ancak geçen bir test takımıyla kanıt sayılır.")
+            return 1
 
     total_eval = 0
     total_killed = 0
