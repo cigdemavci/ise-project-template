@@ -37,6 +37,8 @@
 - **Kapsam dosyası (W2):** `--scope-file` ile verilen dosya (`docs/policy/mutation-scope.txt`) bir veya daha fazla `source:` satırı ve `exempt:` satırları içerir. CI bu dosyayı **base commit'ten** okur. Dosya verildiğinde `MUTATION_SOURCE_DIR` yok sayılır; bir PR kapsamı kendi iş akışından değiştiremez. Öncelik: `--source-dir` > kapsam dosyası > `MUTATION_SOURCE_DIR` > `src`.
 - **Kapsam dışı kod (W1):** Değişen bir `.py` dosyası hiçbir kaynak dizini altında değilse, test dosyası değilse (`tests/`, `test_*.py`, `*_test.py`, `conftest.py`) ve bir `exempt:` desenine uymuyorsa sonuç **KANITSIZ** olur. Önceden bu yalnız "Bilgi" satırıydı; kaynak dizininde tek bir boş `__init__.py` olması gerçek kodun sınanmadan geçmesine yetiyordu. `exempt:` desenlerinde `*` klasör sınırını da geçer.
 
+- **Test temel çizgisi (W3, düzeltme sırasında bulundu):** Değerlendirilecek en az bir mutant varsa, testler önce bozmasız kodda bir kez çalıştırılır. Hiç test çalışmazsa (Python 3.12+ çıkış kodu 5 veya "Ran 0 tests") ya da testler bozmasız kodda zaten başarısızsa sonuç **KANITSIZ** olur. Önceden sıfırdan farklı her çıkış "mutant öldürüldü" sayılıyordu; testi hiç olmayan bir proje %100 skor alıyordu. Bu kusur SPEC-001'den beri vardı.
+
 ### S2 — Yalnız sona eklenen kayıt dosyaları korunur (SCM-03)
 - Yeni `check_append_only_log.py`, `--base` sürümü ile `--head` (verilmezse çalışma ağacı) sürümünü karşılaştırır.
 - Şu durumlar ihlaldir ve çıkış kodu 0 değildir:

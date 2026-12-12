@@ -532,6 +532,52 @@ class TestS1ScopeHardening(unittest.TestCase):
         self.assertRegex(text, r"(?m)^source:\s*src\s*$")
 
 
+class TestS1TestBaseline(unittest.TestCase):
+    """W3: mutants are only 'killed' by tests that ran and passed on unmutated code."""
+
+    _run = TestS1SourceDirNotVacuous._run
+
+    def _repo(self, td: str, test_body: str | None) -> pathlib.Path:
+        repo = _init(td)
+        _write(repo, "lib/__init__.py", "")
+        _write(repo, "lib/m.py", "def f(a, b):\n    return a\n")
+        _write(repo, "tests/__init__.py", "")
+        if test_body is not None:
+            _write(repo, "tests/test_m.py", test_body)
+        _commit(repo, "base")
+        _write(repo, "lib/m.py", "def f(a, b):\n    return a + b\n")
+        _commit(repo, "head")
+        return repo
+
+    def test_no_tests_is_not_a_perfect_score(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            res = self._run(self._repo(td, None), "--source-dir", "lib")
+            self.assertNotEqual(res.returncode, 0, res.stdout)
+            self.assertIn("KANITSIZ", res.stdout)
+            self.assertNotIn("mutant öldürüldü", res.stdout)
+
+    def test_suite_failing_on_unmutated_code_is_not_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            body = (
+                "import unittest\nfrom lib.m import f\n\n\nclass T(unittest.TestCase):\n"
+                "    def test_f(self):\n        self.assertEqual(f(2, 3), 99)\n"
+            )
+            res = self._run(self._repo(td, body), "--source-dir", "lib")
+            self.assertNotEqual(res.returncode, 0, res.stdout)
+            self.assertIn("KANITSIZ", res.stdout)
+            self.assertNotIn("mutant öldürüldü", res.stdout)
+
+    def test_passing_suite_still_scores(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            body = (
+                "import unittest\nfrom lib.m import f\n\n\nclass T(unittest.TestCase):\n"
+                "    def test_f(self):\n        self.assertEqual(f(2, 3), 5)\n"
+            )
+            res = self._run(self._repo(td, body), "--source-dir", "lib")
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("mutant öldürüldü", res.stdout)
+
+
 class TestS2Hardening(unittest.TestCase):
     """D4 findings 1 (prefixed IDs) and 4 (invalid revision)."""
 
