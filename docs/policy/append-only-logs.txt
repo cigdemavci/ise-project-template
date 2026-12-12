@@ -1,0 +1,7 @@
+# Yalnız sona eklenen kayıt dosyaları (SPEC-002 S2, SCM-03).
+# Her satır depo köküne göre bir dosya yolu. Boş satır ve # ile başlayan satır yok sayılır.
+# CI bu listeyi PR'ın BASE commit'inden okur: bir PR, kendi kayıt dosyasını listeden
+# çıkararak denetimden kaçamaz. Listeye ekleme ancak birleştikten sonra etkili olur.
+#
+# Örnek (projenizde varsa satır başındaki # işaretini kaldırın):
+# docs/process/agent-log.md

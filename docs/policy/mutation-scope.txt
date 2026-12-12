@@ -1,0 +1,19 @@
+# Diff tabanlı mutation kapsamı (SPEC-002 S1; SCM-05, W1, W2).
+# CI bu dosyayı PR'ın BASE commit'inden okur: bir PR kendi kapsamını değiştiremez,
+# değişiklik ancak birleştikten sonraki PR'larda etkili olur. Dosya varken
+# MUTATION_SOURCE_DIR yok sayılır.
+#
+# source: <dizin>   Mutasyona giren kaynak dizini. Birden fazla olabilir; "." deponun tamamıdır.
+# exempt: <desen>   Kaynak dizinleri dışında, bilerek mutasyona girmeyen Python yolları.
+#                   Her muafiyet insan onaylıdır ve gerekçesi yazılır. "*" klasör sınırını da geçer.
+# Test dosyaları (tests/, test_*.py, *_test.py, conftest.py) her zaman kapsam dışıdır.
+# Kaynak dizinleri dışında değişen, test olmayan ve muafiyeti bulunmayan Python kodu KANITSIZ sayılır.
+
+source: src
+
+# Denetim mekanizmasının kendisi: CODEOWNERS incelemesine ve tests/unit altındaki birim testlerine tabi.
+exempt: scripts/*
+exempt: .agents/*
+exempt: .claude/*
+# Stokastik değerlendirme simülatörü: ölçüm aracı, ürün kodu değil.
+exempt: evals/*

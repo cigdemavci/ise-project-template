@@ -34,6 +34,11 @@ on:
         type: string
         required: false
         default: "0.80"
+      mutation_source_dir:
+        description: "Mutasyona girecek kaynak dizini (SPEC-002 S1; yoksa veya boşsa kapı KANITSIZ döner). Projenin base commit'inde docs/policy/mutation-scope.txt varsa yok sayılır."
+        type: string
+        required: false
+        default: "src"
       enable_egs_cc_profile:
         description: "EGS-CC / ECSS uzay yer segmenti kapısını (check_egs_cc_gates.py) etkinleştir"
         type: boolean
@@ -91,6 +96,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_BODY: ${{ github.event.pull_request.body }}
           CP_SCRIPTS: .ise-control-plane/scripts
+          MUTATION_SOURCE_DIR: ${{ inputs.mutation_source_dir }}
         run: |
           set -o pipefail
           FAILED=0
@@ -150,15 +156,39 @@ jobs:
           if grep -Eq "^Risk Düzeyi: (MEDIUM|HIGH)" /tmp/risk_out.txt; then
             echo "" >> "$GITHUB_STEP_SUMMARY"
             echo "## Diff Tabanlı Mutation Testi (Sn2 / D2)" >> "$GITHUB_STEP_SUMMARY"
+            # SPEC-002 W2: projenin kapsam dosyası PROJENİN base commit'inden okunur;
+            # dosya varken mutation_source_dir girdisi yok sayılır.
+            SCOPE_ARGS=()
+            if git show "$BASE_SHA:docs/policy/mutation-scope.txt" > "$RUNNER_TEMP/mutation-scope.txt" 2>/dev/null \
+               && grep -q -- --scope-file "$CP_SCRIPTS/run_diff_mutation.py"; then
+              SCOPE_ARGS=(--scope-file "$RUNNER_TEMP/mutation-scope.txt")
+            fi
             if [ -f docs/adr/ADR-001-mutation-threshold.md ]; then
-              if ! python3 "$CP_SCRIPTS/run_diff_mutation.py" --base "$BASE_SHA" --head "$HEAD_SHA" --threshold-adr docs/adr/ADR-001-mutation-threshold.md 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+              if ! python3 "$CP_SCRIPTS/run_diff_mutation.py" --base "$BASE_SHA" --head "$HEAD_SHA" --threshold-adr docs/adr/ADR-001-mutation-threshold.md "${SCOPE_ARGS[@]}" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
                 FAILED=1
               fi
             else
-              if ! python3 "$CP_SCRIPTS/run_diff_mutation.py" --base "$BASE_SHA" --head "$HEAD_SHA" --threshold "${{ inputs.mutation_threshold }}" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+              if ! python3 "$CP_SCRIPTS/run_diff_mutation.py" --base "$BASE_SHA" --head "$HEAD_SHA" --threshold "${{ inputs.mutation_threshold }}" "${SCOPE_ARGS[@]}" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
                 FAILED=1
               fi
             fi
+          fi
+
+          # 6b) Append-only logs (SCM-03). The list is read from the project's BASE commit,
+          # so a PR cannot drop its own log from protection.
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Yalnız Sona Eklenen Kayıtlar (SCM-03)" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "$CP_SCRIPTS/check_append_only_log.py" ]; then
+            mapfile -t LOGS < <(git show "$BASE_SHA:docs/policy/append-only-logs.txt" 2>/dev/null | grep -Ev '^[[:space:]]*(#|$)' || true)
+            if [ "${#LOGS[@]}" -gt 0 ]; then
+              if ! python3 "$CP_SCRIPTS/check_append_only_log.py" --base "$BASE_SHA" --head "$HEAD_SHA" "${LOGS[@]}" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+                FAILED=1
+              fi
+            else
+              echo "Korunan kayıt dosyası listelenmemiş (base: docs/policy/append-only-logs.txt)." | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            echo "Atlandı: kontrol düzlemi sürümünde check_append_only_log.py yok." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
           # 7) High-risk commit order (D3: tests before implementation, --topo-order)
