@@ -27,10 +27,15 @@
 ### S1 — Boş kaynak dizini "geçti" sayılmaz (SCM-05, `PASS_VACUOUS`)
 - `run_diff_mutation.py` kaynak dizinini `--source-dir` ile, verilmezse `MUTATION_SOURCE_DIR` ortam değişkeniyle, o da yoksa `src` olarak alır.
 - Diff kipinde (`--base`/`--head`; CI bu kipi kullanır) kaynak dizini yoksa, depo dışını gösteriyorsa (mutlak yol veya `..`) ya da altında hiç `.py` dosyası yoksa sonuç **KANITSIZ** olur ve çıkış kodu 0 değildir.
-- Değişen satır taraması yalnız bu dizin altındaki `.py` dosyalarına bakar. `--files` ile açıkça verilen dosyalar bu denetimin dışındadır.
+- Değişen satır taraması yalnız kaynak dizinleri altındaki `.py` dosyalarına bakar. `--files` ile açıkça verilen dosyalar bu denetimin dışındadır.
 - Kaynak dizini dışında değişen `.py` dosyaları (testler hariç) bilgi olarak listelenir; kapıyı tek başına düşürmez.
 - Kaynak dizini dolu ama değişen kaynak satırı yoksa eski davranış korunur (TEMİZ, çıkış 0).
 - CI, değişkeni `MUTATION_SOURCE_DIR` olarak geçirir. Base commit'teki eski betik bu değişkeni yok sayar; bu yüzden ilk PR kendi CI'ını bozmaz.
+
+**Bağımsız inceleme sonrası eklenenler (D4 bulguları ve öz-inceleme W1, W2):**
+- **Yol normalleştirme:** `./aios` ile `aios` aynı sayılır. `.` deponun tamamı demektir; bu durumda testler kapsam dışıdır. Önceden `./` ile başlayan bir yol hiçbir değişen dosyayla eşleşmiyor ve sonuç TEMİZ çıkıyordu.
+- **Kapsam dosyası (W2):** `--scope-file` ile verilen dosya (`docs/policy/mutation-scope.txt`) bir veya daha fazla `source:` satırı ve `exempt:` satırları içerir. CI bu dosyayı **base commit'ten** okur. Dosya verildiğinde `MUTATION_SOURCE_DIR` yok sayılır; bir PR kapsamı kendi iş akışından değiştiremez. Öncelik: `--source-dir` > kapsam dosyası > `MUTATION_SOURCE_DIR` > `src`.
+- **Kapsam dışı kod (W1):** Değişen bir `.py` dosyası hiçbir kaynak dizini altında değilse, test dosyası değilse (`tests/`, `test_*.py`, `*_test.py`, `conftest.py`) ve bir `exempt:` desenine uymuyorsa sonuç **KANITSIZ** olur. Önceden bu yalnız "Bilgi" satırıydı; kaynak dizininde tek bir boş `__init__.py` olması gerçek kodun sınanmadan geçmesine yetiyordu. `exempt:` desenlerinde `*` klasör sınırını da geçer.
 
 ### S2 — Yalnız sona eklenen kayıt dosyaları korunur (SCM-03)
 - Yeni `check_append_only_log.py`, `--base` sürümü ile `--head` (verilmezse çalışma ağacı) sürümünü karşılaştırır.
@@ -43,12 +48,16 @@
   - kayıtlardan önceki giriş bölümünün değişmesi;
   - dosyanın kendisinin silinmesi.
 - Base'de olmayan yeni bir kayıt dosyası yalnız kimlik tekilliğine göre denetlenir.
+- Varsayılan desen proje önekli kimlikleri de tanır: `LOG-0001` ve `AIOS-LOG-0001`. Önceden ai-native-os'un kayıt dosyası hiç kayıt içermiyor sayılıyor ve her yeni kayıt yanlış ihlal üretiyordu.
+- `--base` veya `--head` geçerli bir commit değilse sonuç **KANITSIZ** olur ve çıkış kodu 2'dir. Önceden geçersiz bir base, "dosya base'de yok" sayılıyor ve geçmiş denetimi sessizce atlanıyordu.
 - Korunan dosyalar `docs/policy/append-only-logs.txt` içinde listelenir. CI bu listeyi **base commit'ten** okur; bir PR kendi kayıt dosyasını listeden çıkararak denetimden kaçamaz.
 
 ### S3 — Ajan kimliği worktree başına yalıtılır (SCM-01, SCM-07)
 - Yeni `new_agent_worktree.py`, ajan için ayrı bir `git worktree` ve dal açar.
 - Ad ve e-posta `extensions.worktreeConfig` ile yalnız o worktree'ye yazılır. Ana çalışma kopyasının ve kullanıcının genel (`~/.gitconfig`) ayarları değişmez.
 - E-posta açıkça verilmelidir; betik tahmin etmez.
+- Worktree'de `commit.gpgsign=false` ve `tag.gpgsign=false` açıkça yazılır. Önceden sahibin genel `commit.gpgsign=true` ayarı devralınıyor ve ajanın commit'i sahibin anahtarıyla imzalanmaya çalışılıyordu (SCM-02 ihlali).
+- Sınır: Ajan süreci sahibin anahtar ajanına (ssh-agent, gpg-agent) erişebiliyorsa, açıkça `git commit -S` çalıştırarak yine imzalayabilir. Bunu betik engelleyemez; ajanı sahibin anahtar ajanına erişimi olmayan bir ortamda çalıştırmak gerekir.
 - `main`/`master` dalına, var olan bir dala ya da var olan bir klasöre worktree açmaz.
 
 ### S4 — Güvenli Git yapılandırma dosyası (SCM-06, SCM-08)
