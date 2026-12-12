@@ -65,6 +65,9 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_BODY: ${{ github.event.pull_request.body }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # SPEC-002 S1 (SCM-05): gerçek kod dizini; depo değişkeniyle değiştirilebilir.
+          # Base'deki eski betik bu değişkeni yok sayar, ilk PR kendi CI'ını bozmaz.
+          MUTATION_SOURCE_DIR: ${{ vars.MUTATION_SOURCE_DIR || 'src' }}
         run: |
           set -o pipefail
           FAILED=0
@@ -139,6 +142,22 @@ jobs:
             if ! python3 "$TS/check_commit_order.py" --base "$BASE_SHA" --head "$HEAD_SHA" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
               FAILED=1
             fi
+          fi
+
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Yalnız Sona Eklenen Kayıtlar (SCM-03)" >> "$GITHUB_STEP_SUMMARY"
+          LOG_LIST="$TRUSTED/docs/policy/append-only-logs.txt"
+          if [ -f "$TS/check_append_only_log.py" ] && [ -f "$LOG_LIST" ]; then
+            mapfile -t LOGS < <(grep -Ev '^[[:space:]]*(#|$)' "$LOG_LIST" || true)
+            if [ "${#LOGS[@]}" -gt 0 ]; then
+              if ! python3 "$TS/check_append_only_log.py" --base "$BASE_SHA" --head "$HEAD_SHA" "${LOGS[@]}" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+                FAILED=1
+              fi
+            else
+              note "Korunan kayıt dosyası listelenmemiş (docs/policy/append-only-logs.txt)."
+            fi
+          else
+            note "Atlandı: base commit'te check_append_only_log.py veya kayıt listesi yok (ilk kurulum PR'ı)."
           fi
 
           echo "" >> "$GITHUB_STEP_SUMMARY"

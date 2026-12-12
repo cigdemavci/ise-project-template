@@ -26,8 +26,8 @@
 
 ### S1 — Boş kaynak dizini "geçti" sayılmaz (SCM-05, `PASS_VACUOUS`)
 - `run_diff_mutation.py` kaynak dizinini `--source-dir` ile, verilmezse `MUTATION_SOURCE_DIR` ortam değişkeniyle, o da yoksa `src` olarak alır.
-- Kaynak dizini yoksa, depo dışını gösteriyorsa (mutlak yol veya `..`) ya da altında hiç `.py` dosyası yoksa sonuç **KANITSIZ** olur ve çıkış kodu 0 değildir.
-- Değişen satır taraması yalnız bu dizin altındaki `.py` dosyalarına bakar.
+- Diff kipinde (`--base`/`--head`; CI bu kipi kullanır) kaynak dizini yoksa, depo dışını gösteriyorsa (mutlak yol veya `..`) ya da altında hiç `.py` dosyası yoksa sonuç **KANITSIZ** olur ve çıkış kodu 0 değildir.
+- Değişen satır taraması yalnız bu dizin altındaki `.py` dosyalarına bakar. `--files` ile açıkça verilen dosyalar bu denetimin dışındadır.
 - Kaynak dizini dışında değişen `.py` dosyaları (testler hariç) bilgi olarak listelenir; kapıyı tek başına düşürmez.
 - Kaynak dizini dolu ama değişen kaynak satırı yoksa eski davranış korunur (TEMİZ, çıkış 0).
 - CI, değişkeni `MUTATION_SOURCE_DIR` olarak geçirir. Base commit'teki eski betik bu değişkeni yok sayar; bu yüzden ilk PR kendi CI'ını bozmaz.

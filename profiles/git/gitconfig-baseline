@@ -1,0 +1,42 @@
+# ISE Lab — Git yapılandırma temel çizgisi (SPEC-002 S4: SCM-06, SCM-08)
+#
+# İsteğe bağlıdır ve DEPO düzeyinde eklenir; genel ~/.gitconfig değiştirilmez:
+#   git config --local include.path ../profiles/git/gitconfig-baseline
+# (Yol .git/ klasörüne göre çözülür.)
+#
+# Bu dosya bilerek şunları İÇERMEZ: user.* kimliği, credential.* ayarları,
+# imzalama anahtarı veya commit.gpgsign. Kimlik worktree başına verilir
+# (scripts/new_agent_worktree.py); imza, köken ve insan onayı ayrı şeylerdir (SCM-02).
+#
+# Bakım (SCM-08, isteğe bağlı, kullanıcının makinesinde zamanlanmış görev kurar):
+#   git maintenance start      # kapatmak için: git maintenance unregister
+
+[transfer]
+	# Alınan ve gönderilen nesnelerin bütünlüğünü denetle (bozuk/kötü nesne reddedilir)
+	fsckObjects = true
+[fetch]
+	fsckObjects = true
+	# Uzakta silinen dalların yerel izlerini temizle
+	prune = true
+[receive]
+	fsckObjects = true
+[pull]
+	# Sessiz birleştirme commit'i oluşturma; ileri sarılamıyorsa dur
+	ff = only
+[push]
+	default = simple
+[init]
+	defaultBranch = main
+[merge]
+	conflictStyle = zdiff3
+[diff]
+	algorithm = histogram
+[rerere]
+	enabled = true
+
+# Okuma amaçlı kısayollar (SCM-08). Hiçbiri geçmişi yeniden yazmaz.
+[alias]
+	st = status --short --branch
+	lg = log --graph --oneline --decorate
+	wt = worktree list
+	who = config --show-origin --get-regexp ^user\\.

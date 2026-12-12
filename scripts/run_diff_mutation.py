@@ -13,6 +13,11 @@ SPEC-001 K3 evidence fixes:
 - every operator of a chained comparison is mutated; `return <expr>` -> `return None`;
 - an executable change that yields no evaluable mutant is reported KANITSIZ and fails,
   unless a human records `<file>:0:NoMutants` in docs/policy/excluded-mutants.md.
+
+SPEC-002 S1 (SCM-05, PASS_VACUOUS): the source directory is configurable
+(`--source-dir`, else `MUTATION_SOURCE_DIR`, else `src`). In diff mode a missing,
+empty (no `.py`) or out-of-repo source directory is KANITSIZ and fails instead of
+reporting a clean result; changed Python files outside it are listed for the reviewer.
 """
 from __future__ import annotations
 
@@ -50,8 +55,9 @@ BOOL_SWAPS = {
 }
 
 
-def parse_changed_src_lines(diff_text: str) -> Dict[str, Set[int]]:
-    """Return {src_file_path: {1-indexed added/modified line numbers}}."""
+def parse_changed_src_lines(diff_text: str, source_dir: str = "src") -> Dict[str, Set[int]]:
+    """Return {src_file_path: {1-indexed added/modified line numbers}} under `source_dir`."""
+    prefix = source_dir.strip("/") + "/"
     changed: Dict[str, Set[int]] = {}
     current_file = ""
     for line in diff_text.splitlines():
@@ -59,7 +65,7 @@ def parse_changed_src_lines(diff_text: str) -> Dict[str, Set[int]]:
             current_file = ""
         elif line.startswith("+++ b/"):
             p = line[6:].strip()
-            current_file = p if (p.startswith("src/") and p.endswith(".py")) else ""
+            current_file = p if (p.startswith(prefix) and p.endswith(".py")) else ""
         elif current_file and line.startswith("@@ "):
             m = HUNK_RE.match(line)
             if m:
@@ -227,6 +233,34 @@ def run_mutation_on_file(
     }
 
 
+def changed_python_files(diff_text: str) -> List[str]:
+    """All added/modified `.py` paths in a diff (post-image names)."""
+    out: List[str] = []
+    for line in diff_text.splitlines():
+        if line.startswith("+++ b/"):
+            p = line[6:].strip()
+            if p.endswith(".py") and p not in out:
+                out.append(p)
+    return out
+
+
+def source_dir_problem(cwd: str, source_dir: str) -> str:
+    """Return a reason the source directory cannot back a mutation result, or ''."""
+    norm = source_dir.replace("\\", "/").strip()
+    if not norm or os.path.isabs(norm) or ".." in norm.split("/"):
+        return f"kaynak dizini depo içinde göreli bir yol olmalı: `{source_dir}`"
+    root = os.path.realpath(cwd)
+    full = os.path.realpath(os.path.join(root, norm))
+    if full != root and not full.startswith(root + os.sep):
+        return f"kaynak dizini depo dışını gösteriyor: `{source_dir}`"
+    if not os.path.isdir(full):
+        return f"kaynak dizini yok: `{norm}`"
+    for _dirpath, _dirs, files in os.walk(full):
+        if any(f.endswith(".py") for f in files):
+            return ""
+    return f"kaynak dizininde hiç .py dosyası yok: `{norm}`"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run diff-based AST mutation testing (Sn2 & D2).")
     parser.add_argument("--base", default=None)
@@ -237,6 +271,11 @@ def main() -> int:
     parser.add_argument("--excluded", default="docs/policy/excluded-mutants.md")
     parser.add_argument("--cwd", default=".")
     parser.add_argument("--mutant-timeout", type=int, default=30, help="Seconds per mutant; a timeout counts as killed.")
+    parser.add_argument(
+        "--source-dir",
+        default=os.environ.get("MUTATION_SOURCE_DIR") or "src",
+        help="Mutasyona girecek kaynak dizini (varsayılan: MUTATION_SOURCE_DIR veya src).",
+    )
     args = parser.parse_args()
 
     cwd = os.path.abspath(args.cwd)
@@ -248,19 +287,36 @@ def main() -> int:
         for fp in args.files:
             target_map[fp] = None
     elif args.base and args.head:
+        problem = source_dir_problem(cwd, args.source_dir)
+        if problem:
+            print(f"Diff Tabanlı Mutation Testi (Sn2): KANITSIZ — {problem}.")
+            print(
+                "- Boş geçiş (PASS_VACUOUS) kabul edilmez. Gerçek kod dizinini `--source-dir` "
+                "veya `MUTATION_SOURCE_DIR` ile belirtin."
+            )
+            return 1
         diff_text = subprocess.check_output(
             ["git", "diff", "--no-renames", "-U0", f"{args.base}...{args.head}"],
             text=True,
             cwd=cwd,
         )
-        for fp, lines in parse_changed_src_lines(diff_text).items():
+        prefix = args.source_dir.strip().strip("/") + "/"
+        outside = [
+            p for p in changed_python_files(diff_text)
+            if not p.startswith(prefix) and not p.startswith("tests/") and "/tests/" not in p
+        ]
+        if outside:
+            print(f"- Bilgi: `{prefix}` dışında değişen Python dosyaları mutasyona girmedi:")
+            for p in outside:
+                print(f"  - `{p}`")
+        for fp, lines in parse_changed_src_lines(diff_text, args.source_dir.strip()).items():
             if os.path.exists(os.path.join(cwd, fp)):
                 target_map[fp] = lines
     else:
         parser.error("--files veya --base/--head belirtilmelidir.")
 
     if not target_map:
-        print("Diff Tabanlı Mutation Testi (Sn2): TEMİZ (değişen src/*.py yok).")
+        print(f"Diff Tabanlı Mutation Testi (Sn2): TEMİZ (değişen {args.source_dir.strip().strip('/')}/*.py yok).")
         return 0
 
     excluded_path = args.excluded if os.path.isabs(args.excluded) else os.path.join(cwd, args.excluded)
