@@ -1,0 +1,65 @@
+name: SPR & Bugfix Tracking Gate (SPEC-004)
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+  issues:
+    types: [opened, reopened, labeled]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  spr-pr-gate:
+    name: SPR Bağlantı ve Regresyon Testi Kapısı
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Enforce native SPR linkage and regression test
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BRANCH: ${{ github.head_ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          python3 scripts/check_spr_bugfix.py \
+            --base "$BASE_SHA" \
+            --head "$HEAD_SHA" \
+            --branch "$PR_BRANCH" \
+            --title "$PR_TITLE" \
+            --labels "$PR_LABELS" \
+            --pr-body-env PR_BODY | tee -a "$GITHUB_STEP_SUMMARY"
+
+  spr-issue-triage:
+    name: SPR Issue İlk Etiket Senkronizasyonu
+    if: github.event_name == 'issues' && contains(github.event.issue.labels.*.name, 'spr')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ensure initial spr:triage state label
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_LABELS: ${{ join(github.event.issue.labels.*.name, ',') }}
+        run: |
+          case ",$ISSUE_LABELS," in
+            *,spr:triage,*|*,spr:confirmed,*|*,spr:in-progress,*|*,spr:awaiting-verification,*|*,spr:verified,*)
+              echo "SPR durum etiketi zaten mevcut: $ISSUE_LABELS"
+              ;;
+            *)
+              gh issue edit "$ISSUE_NUMBER" --add-label "spr:triage"
+              ;;
+          esac

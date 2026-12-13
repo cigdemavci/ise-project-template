@@ -1,0 +1,26 @@
+fix(<bilesen>): <kisa duzeltme ozeti>
+
+# Kok neden ve duzeltme aciklamasi (1-3 satir)
+# Kulanmak icin: git config commit.template profiles/git/spr-commit-template.txt
+
+SPR-ID: #<SPR-No>
+Fixes: #<SPR-No>
+Root-Cause: <hatanin kisa teknik kok nedeni>
+Regression-Test: <tests/unit/test_...py>
+Provenance: human-authored
+# Ajan commit'leri icin ek zorunlu trailer'lar:
+# Agent-Harness: <antigravity|claude-code|codex>
+# Model-ID: <saglayici/model>
+# Context-Ref: AGENTS.md
+# Spec-Ref: docs/specs/SPEC-004-native-spr-bugfix-tracking.md
+# Verification: <calistirilan test komutu ve sonuc>
+#
+# Yararli Native Git SPR Komutlari:
+#   Tum SPR duzeltmelerini listele:
+#     git log --grep='^SPR-ID:' --pretty='format:%h %ad %s | %(trailers:key=SPR-ID,valueonly,separator= )' --date=short
+#   Belirli bir SPR (#42) commit'lerini bul:
+#     git log --grep='^SPR-ID: #42$' --stat
+#   Commit SHA degistirmeden dogrulama notu ekle:
+#     git notes --ref=spr add -m "Verified-SPR: #42 | Verifier: @cigdemavci | Result: OK" <sha>
+#   Regresyon baslangic commit'ini otomatik bul:
+#     git bisect start HEAD <iyi-tag-veya-sha> && git bisect run python3 -m unittest <test>
