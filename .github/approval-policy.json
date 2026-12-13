@@ -1,16 +1,52 @@
 {
-  "_comment": "SPEC-001 K6 risk-gate matrix. Replace the GitHub logins with your lab's reviewers. HIGH needs 2 distinct people covering architecture AND security: with a single advisor, add a second reviewer (e.g. a senior PhD student) or high-risk PRs can only be merged through the Ruleset bypass.",
+  "_comment": "SPEC-001 K6 risk-gate matrix. Replace the GitHub logins with your lab's reviewers. HIGH needs 2 distinct people covering architecture AND security. A lab with a single human can, by a separate owner decision, enable single_human_mode (SPEC-003): it applies only to PRs written by an account in agent_accounts and needs one human approval after a waiting period plus an Independent-Review line. It is not a two-person rule.",
   "levels": {
-    "low": {"min_approvals": 1, "groups": []},
-    "medium": {"min_approvals": 1, "groups": ["senior"]},
-    "high": {"min_approvals": 2, "groups": ["architecture", "security"]}
+    "low": {
+      "min_approvals": 1,
+      "groups": []
+    },
+    "medium": {
+      "min_approvals": 1,
+      "groups": [
+        "senior"
+      ]
+    },
+    "high": {
+      "min_approvals": 2,
+      "groups": [
+        "architecture",
+        "security"
+      ]
+    }
   },
   "groups": {
-    "senior": ["cigdemavci"],
-    "architecture": ["cigdemavci"],
-    "security": ["cigdemavci"]
+    "senior": [
+      "cigdemavci"
+    ],
+    "architecture": [
+      "cigdemavci"
+    ],
+    "security": [
+      "cigdemavci"
+    ]
   },
-  "maintainers": ["cigdemavci"],
+  "maintainers": [
+    "cigdemavci"
+  ],
   "upgrade_label": "risk:high",
-  "downgrade_label_prefix": "risk-override:"
+  "downgrade_label_prefix": "risk-override:",
+  "agent_accounts": [],
+  "single_human_mode": {
+    "enabled": false,
+    "levels": [
+      "high"
+    ],
+    "min_approvals": 1,
+    "groups": [
+      "architecture",
+      "security"
+    ],
+    "independent_review": true,
+    "cooling_off_hours": 24
+  }
 }
