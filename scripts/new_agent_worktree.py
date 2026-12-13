@@ -82,6 +82,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         _git(path, "config", "--worktree", "user.name", f"{args.agent} (agent)")
         _git(path, "config", "--worktree", "user.email", args.email)
+        _git(path, "config", "--worktree", "commit.gpgsign", "false")
+        _git(path, "config", "--worktree", "tag.gpgsign", "false")
     except subprocess.CalledProcessError as exc:
         _git(root, "worktree", "remove", "--force", path, check=False)
         _git(root, "branch", "-D", branch, check=False)
@@ -91,7 +93,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     print(f"- Klasör: {path}")
     print(f"- Dal: {branch} (başlangıç: {args.base})")
     print(f"- Kimlik (yalnız bu worktree): {args.agent} (agent) <{args.email}>")
-    print("- Genel ~/.gitconfig değiştirilmedi; imzalama ayarı yapılmadı.")
+    print("- Genel ~/.gitconfig değiştirilmedi; worktree'de commit/tag imzalama kapalı (insan anahtarı devralınmaz).")
     print(f"- İş bitince: git worktree remove {path}")
     return 0
 

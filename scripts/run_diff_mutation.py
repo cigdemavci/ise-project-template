@@ -55,9 +55,17 @@ BOOL_SWAPS = {
 }
 
 
+def _normalize_source_prefix(source_dir: str) -> str:
+    """Normalize relative source_dir ('./aios' -> 'aios/', '.' -> '') for git diff matching."""
+    norm = os.path.normpath(source_dir.replace("\\", "/").strip()).replace("\\", "/")
+    if norm in ("", "."):
+        return ""
+    return norm.strip("/") + "/"
+
+
 def parse_changed_src_lines(diff_text: str, source_dir: str = "src") -> Dict[str, Set[int]]:
     """Return {src_file_path: {1-indexed added/modified line numbers}} under `source_dir`."""
-    prefix = source_dir.strip("/") + "/"
+    prefix = _normalize_source_prefix(source_dir)
     changed: Dict[str, Set[int]] = {}
     current_file = ""
     for line in diff_text.splitlines():
@@ -65,7 +73,8 @@ def parse_changed_src_lines(diff_text: str, source_dir: str = "src") -> Dict[str
             current_file = ""
         elif line.startswith("+++ b/"):
             p = line[6:].strip()
-            current_file = p if (p.startswith(prefix) and p.endswith(".py")) else ""
+            in_scope = p.startswith(prefix) if prefix else (not p.startswith("tests/") and "/tests/" not in p)
+            current_file = p if (in_scope and p.endswith(".py")) else ""
         elif current_file and line.startswith("@@ "):
             m = HUNK_RE.match(line)
             if m:
@@ -300,10 +309,10 @@ def main() -> int:
             text=True,
             cwd=cwd,
         )
-        prefix = args.source_dir.strip().strip("/") + "/"
+        prefix = _normalize_source_prefix(args.source_dir)
         outside = [
             p for p in changed_python_files(diff_text)
-            if not p.startswith(prefix) and not p.startswith("tests/") and "/tests/" not in p
+            if (prefix and not p.startswith(prefix)) and not p.startswith("tests/") and "/tests/" not in p
         ]
         if outside:
             print(f"- Bilgi: `{prefix}` dışında değişen Python dosyaları mutasyona girmedi:")

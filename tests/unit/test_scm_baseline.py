@@ -321,7 +321,7 @@ class TestS3AgentWorktree(unittest.TestCase):
             self.assertNotEqual(get(repo, "--local", "--get", "user.email").returncode, 0)
             # Global config is byte-for-byte unchanged.
             self.assertEqual(pathlib.Path(env["GIT_CONFIG_GLOBAL"]).read_text(encoding="utf-8"), gcfg_before)
-            self.assertEqual(get(wt, "--get", "commit.gpgsign").stdout.strip(), "")
+            self.assertEqual(get(wt, "--get", "commit.gpgsign").stdout.strip(), "false")
             self.assertEqual(get(wt, "--get", "user.signingkey").stdout.strip(), "")
             branch = subprocess.check_output(["git", "branch", "--show-current"], cwd=wt, text=True, env=env)
             self.assertEqual(branch.strip(), "claude/task-1")

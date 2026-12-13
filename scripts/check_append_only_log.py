@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-DEFAULT_PATTERN = r"^## (LOG-\d+)\b"
+DEFAULT_PATTERN = r"^## ((?:[A-Z0-9]+-)?LOG-\d+)\b"
 
 
 def split_entries(text: str, pattern: str = DEFAULT_PATTERN) -> Tuple[str, List[Tuple[str, str]]]:
@@ -81,6 +81,17 @@ def check_log(base: Optional[str], head: Optional[str], pattern: str = DEFAULT_P
     return violations
 
 
+def _rev_exists(cwd: str, rev: str) -> bool:
+    """Return True iff `rev` resolves to a valid commit in the repository."""
+    res = subprocess.run(
+        ["git", "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+    )
+    return res.returncode == 0
+
+
 def _read_rev(cwd: str, rev: str, path: str) -> Optional[str]:
     res = subprocess.run(
         ["git", "show", f"{rev}:{path}"], cwd=cwd, capture_output=True, text=True, encoding="utf-8"
@@ -102,8 +113,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("files", nargs="+", help="Log files, repository-relative.")
     args = parser.parse_args(argv)
 
-    failed = False
     print("Yalnız Sona Eklenen Kayıt Denetimi (SCM-03)")
+    if not _rev_exists(args.cwd, args.base):
+        print(f"- İHLAL: geçersiz veya eksik --base revizyonu `{args.base}` (fail-closed).")
+        return 1
+    if args.head and not _rev_exists(args.cwd, args.head):
+        print(f"- İHLAL: geçersiz veya eksik --head revizyonu `{args.head}` (fail-closed).")
+        return 1
+
+    failed = False
     for path in args.files:
         base = _read_rev(args.cwd, args.base, path)
         head = _read_rev(args.cwd, args.head, path) if args.head else _read_worktree(args.cwd, path)
