@@ -1,0 +1,62 @@
+[
+  {
+    "name": "spr",
+    "color": "b60205",
+    "description": "Software Problem Report (SPEC-004 native bugfix takip kaydi)"
+  },
+  {
+    "name": "sev:s1-blocker",
+    "color": "8b0000",
+    "description": "S1 Blocker: guvenlik/KVKK ihlali, veri kaybi veya calisma durdurucu"
+  },
+  {
+    "name": "sev:s2-high",
+    "color": "d93f0b",
+    "description": "S2 High: temel islev bozuk veya fail-closed kapisi atlatilabiliyor"
+  },
+  {
+    "name": "sev:s3-medium",
+    "color": "fbca04",
+    "description": "S3 Medium: sinirli etki, gecici cozum (workaround) mevcut"
+  },
+  {
+    "name": "sev:s4-low",
+    "color": "0e8a16",
+    "description": "S4 Low: kozmetik, dokumantasyon veya dusuk oncelikli duzeltme"
+  },
+  {
+    "name": "spr:triage",
+    "color": "ededed",
+    "description": "Yeni acilan SPR — dogrulama ve kritiklik atamasi bekliyor"
+  },
+  {
+    "name": "spr:confirmed",
+    "color": "1d76db",
+    "description": "Tekrar uretildi ve kok neden incelemesine/duzeltmeye onaylandi"
+  },
+  {
+    "name": "spr:in-progress",
+    "color": "5319e7",
+    "description": "Aktif duzeltme dali (fix/ veya spr/) uzerinde calisiliyor"
+  },
+  {
+    "name": "spr:awaiting-verification",
+    "color": "0052cc",
+    "description": "PR acik ve CI yesil — insan incelemesi ve dogrulama bekliyor"
+  },
+  {
+    "name": "spr:verified",
+    "color": "0e8a16",
+    "description": "Regresyon testi ve insan onayi ile dogrulanip kapatildi"
+  },
+  {
+    "name": "spr:regression",
+    "color": "e11d48",
+    "description": "Daha once calisan bir davranisin bozulmasi (regresyon)"
+  },
+  {
+    "name": "spr:d4-audit",
+    "color": "006b75",
+    "description": "Bagimsiz veya capraz model (D4) denetiminde yakalanan bulgu"
+  }
+]

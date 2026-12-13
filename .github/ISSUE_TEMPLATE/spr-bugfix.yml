@@ -1,0 +1,93 @@
+name: "SPR / Bugfix Raporu (Software Problem Report)"
+description: "Hata, regresyon, D4 denetim bulgusu veya guvenlik kusuru icin native GitHub SPR kaydi olusturun."
+title: "[SPR] <bilesen>: <kisa problem ozeti>"
+labels:
+  - "spr"
+  - "spr:triage"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### Software Problem Report (SPR — SPEC-004)
+        Bu kayit native GitHub yasam dongusuyle izlenir:
+        `spr:triage` -> `spr:confirmed` -> `spr:in-progress` -> `spr:awaiting-verification` -> `Closed + spr:verified`.
+        Duzeltme PR'i icinde `Fixes #<SPR-No>` kullanildiginda bu kayit birlestirme aninda otomatik kapanir.
+
+  - type: input
+    id: component
+    attributes:
+      label: "Etkilenen Bilesen ve Surum (Commit SHA / Dal / Tag)"
+      description: "Sorunun goruldugu modul/dosya yolu ve Git referansi."
+      placeholder: "orn. scripts/check_append_only_log.py @ origin/main (d873747)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: "Kritiklik (Severity)"
+      description: "Dogrulandiginda ilgili `sev:s1..s4` etiketi atanir."
+      options:
+        - "sev:s1-blocker — Guvenlik/KVKK ihlali, veri kaybi veya CI/calisma durdurucu"
+        - "sev:s2-high — Ana islev bozuk, fail-closed kapisi atlatilabiliyor veya yuksek risk"
+        - "sev:s3-medium — Sinirli etki, gecici cozum (workaround) mevcut"
+        - "sev:s4-low — Kozmetik, dokumantasyon veya dusuk oncelikli iyilestirme"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: origin
+    attributes:
+      label: "Bulgu Kaynagi"
+      options:
+        - "D4 Capraz Model / Bagimsiz Denetim (spr:d4-audit)"
+        - "Regresyon — Daha once calisan ozellik bozuldu (spr:regression)"
+        - "CI / Deterministik Kapilar"
+        - "Kullanici / Saha / Pilot Calistirma"
+        - "Guvenlik / KVKK / Gizlilik Taramasi"
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: "Tekrar Uretme Adimlari (Minimal Reproduction)"
+      description: "Sorunu deterministik olarak yeniden ureten komut, girdi veya adimlar."
+      placeholder: |
+        1. Komut / girdi: ...
+        2. Ortam (Python/OS): ...
+        3. Gozlemlenen hata ciktisi: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: "Beklenen vs. Gerceklesen Davranis"
+      description: "Spec/sozlesmeye gore beklenen sonuc ile gerceklesen davranis farki."
+      placeholder: |
+        - **Beklenen:** ...
+        - **Gerceklesen:** ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: root_cause
+    attributes:
+      label: "Koken / Kok Neden Hipotezi ve Etki Alani"
+      description: "Biliniyorsa hatayi baslatan commit (`git bisect` / `git blame`) ve etkilenen diger moduller."
+      placeholder: "orn. Ilk hatali commit: <sha> | Etkilenen diger dosyalar: ..."
+    validations:
+      required: false
+
+  - type: textarea
+    id: verification
+    attributes:
+      label: "Dogrulama ve Kapatma Kriteri (Regresyon Testi)"
+      description: "SPR'nin kapatilabilmesi icin hangi negatif/regresyon testi once kirmizi (RED) sonra yesil (GREEN) olmalidir?"
+      placeholder: |
+        - [ ] `tests/unit/test_...py` altinda hatayi yeniden ureten test eklendi (`D3` once test)
+        - [ ] Duzeltme PR'i `Fixes #<SPR-No>` ile baglandi
+        - [ ] Istege bagli `git notes --ref=spr` dogrulama kaydi eklendi
+    validations:
+      required: true
