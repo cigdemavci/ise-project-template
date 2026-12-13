@@ -12,6 +12,13 @@ Counting rules: the PR author never counts; only each reviewer's latest decisive
 review (APPROVED / CHANGES_REQUESTED / DISMISSED) counts, and an approval counts
 only if it was given on the current head commit (stale approvals do not count).
 
+Single-human mode (SPEC-003, off by default): for a PR written by an account in
+`agent_accounts`, at a level listed in `single_human_mode.levels`, one human approval
+can replace the two-person rule, but only together with an `Independent-Review:
+<head sha> <model family>` line from a maintainer and a waiting period measured from
+the PR's creation. This is not a two-person rule; see the spec's limits. Approvals
+from `agent_accounts` never count, whatever the mode.
+
 Labels: `risk:high` (anyone) raises the level. `risk-override:<level>` lowers it
 only if the label was applied by a maintainer AND the PR body has a non-empty
 `Risk-Override-Reason:` line (guide: lowering needs a justified second approval).
@@ -24,11 +31,13 @@ import os
 import re
 import sys
 import urllib.request
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 LEVELS = ("low", "medium", "high")
 DECISIVE = {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
 REASON_RE = re.compile(r"^\s*Risk-Override-Reason:\s*(\S.*)$", re.MULTILINE)
+INDEPENDENT_RE = re.compile(r"^Independent-Review:[ \t]+([0-9a-f]{40})[ \t]+(\S[^\r\n]*?)[ \t]*$", re.MULTILINE)
 
 
 def _effective_level(
@@ -65,7 +74,9 @@ def _effective_level(
     return effective
 
 
-def _valid_approvers(reviews: List[Dict[str, Any]], pr_author: str, head_sha: str) -> List[str]:
+def _valid_approvers(
+    reviews: List[Dict[str, Any]], pr_author: str, head_sha: str, excluded: Optional[set] = None
+) -> List[str]:
     latest: Dict[str, Dict[str, Any]] = {}
     for review in sorted(reviews, key=lambda r: r.get("submitted_at") or ""):
         user = (review.get("user") or "").lower()
@@ -74,7 +85,7 @@ def _valid_approvers(reviews: List[Dict[str, Any]], pr_author: str, head_sha: st
         latest[user] = review
     approvers = []
     for user, review in latest.items():
-        if user == pr_author.lower():
+        if user == pr_author.lower() or user in (excluded or set()):
             continue
         if review.get("state") == "APPROVED" and review.get("commit_id") == head_sha:
             approvers.append(user)
@@ -90,14 +101,33 @@ def evaluate_approvals(
     labels: Optional[List[str]] = None,
     label_actors: Optional[Dict[str, str]] = None,
     pr_body: str = "",
+    pr_created_at: str = "",
+    comments: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     messages: List[str] = []
     level = _effective_level(risk_level, labels or [], label_actors or {}, pr_body, policy, messages)
-    rule = policy["levels"][level]
-    approvers = _valid_approvers(reviews, pr_author, head_sha)
+    agents = {a.lower() for a in policy.get("agent_accounts", [])}
+    approvers = _valid_approvers(reviews, pr_author, head_sha, agents)
     groups = {g: {m.lower() for m in members} for g, members in policy.get("groups", {}).items()}
 
-    ok = True
+    shm = policy.get("single_human_mode") or {}
+    mode = "standard"
+    rule = policy["levels"][level]
+    if shm.get("enabled") is True and level in shm.get("levels", []) and pr_author.lower() in agents:
+        mode = "single_human"
+        rule = {"min_approvals": shm.get("min_approvals", 1), "groups": shm.get("groups", rule.get("groups", []))}
+        messages.append(
+            "TEK İNSAN KİPİ (SPEC-003): ajanın yazdığı PR; iki kişi kuralı yerine bir insan onayı, "
+            "bağımsız inceleme kaydı ve bekleme süresi aranıyor. Bu iki kişi kuralı değildir."
+        )
+        approvers = _apply_waiting_period(reviews, approvers, pr_created_at, shm, messages)
+        ok_ir = True
+        if shm.get("independent_review", True):
+            ok_ir = _has_independent_review(comments or [], head_sha, pr_author, agents, policy, messages)
+    else:
+        ok_ir = True
+
+    ok = ok_ir
     if len(approvers) < int(rule.get("min_approvals", 1)):
         ok = False
         messages.append(
@@ -109,7 +139,72 @@ def evaluate_approvals(
             ok = False
             members = ", ".join(sorted(groups.get(group, set()))) or "tanımsız"
             messages.append(f"`{group}` grubundan güncel commit üzerinde onay yok (üyeler: {members}).")
-    return {"ok": ok, "risk_level": risk_level, "effective_level": level, "approvers": approvers, "messages": messages}
+    return {
+        "ok": ok,
+        "risk_level": risk_level,
+        "effective_level": level,
+        "mode": mode,
+        "approvers": approvers,
+        "messages": messages,
+    }
+
+
+def _parse_time(value: str) -> Optional[datetime]:
+    try:
+        return datetime.fromisoformat((value or "").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _apply_waiting_period(
+    reviews: List[Dict[str, Any]],
+    approvers: List[str],
+    pr_created_at: str,
+    shm: Dict[str, Any],
+    messages: List[str],
+) -> List[str]:
+    hours = float(shm.get("cooling_off_hours", 24))
+    created = _parse_time(pr_created_at)
+    if created is None:
+        messages.append("PR'ın açılma zamanı okunamadı; bekleme süresi denetlenemiyor, onaylar sayılmadı.")
+        return []
+    latest: Dict[str, Dict[str, Any]] = {}
+    for review in sorted(reviews, key=lambda r: r.get("submitted_at") or ""):
+        user = (review.get("user") or "").lower()
+        if user and review.get("state") in DECISIVE:
+            latest[user] = review
+    kept = []
+    for user in approvers:
+        at = _parse_time((latest.get(user) or {}).get("submitted_at") or "")
+        if at is not None and (at - created).total_seconds() >= hours * 3600:
+            kept.append(user)
+        else:
+            messages.append(f"{user}: onay, PR açıldıktan sonraki {hours:g} saatlik bekleme süresi içinde verildi; sayılmadı.")
+    return kept
+
+
+def _has_independent_review(
+    comments: List[Dict[str, Any]],
+    head_sha: str,
+    pr_author: str,
+    agents: set,
+    policy: Dict[str, Any],
+    messages: List[str],
+) -> bool:
+    maintainers = {m.lower() for m in policy.get("maintainers", [])}
+    for comment in comments:
+        user = (comment.get("user") or "").lower()
+        if user not in maintainers or user == pr_author.lower() or user in agents:
+            continue
+        for sha, family in INDEPENDENT_RE.findall(comment.get("body") or ""):
+            if sha == head_sha and family.strip():
+                messages.append(f"Bağımsız inceleme kaydı: {user}, model ailesi `{family.strip()}`, güncel commit.")
+                return True
+    messages.append(
+        "Bağımsız inceleme kaydı yok: bir maintainer'ın yorumunda kendi satırında "
+        f"`Independent-Review: {head_sha or '<head sha>'} <model ailesi>` bulunmalı."
+    )
+    return False
 
 
 # ---------------------------------------------------------------- GitHub I/O
@@ -146,9 +241,15 @@ def fetch_pr_context(repo: str, number: int, token: str, api: str = "https://api
             "state": r.get("state"),
             "commit_id": r.get("commit_id"),
             "submitted_at": r.get("submitted_at"),
+            "body": r.get("body") or "",
         }
         for r in _paged(f"{api}/repos/{repo}/pulls/{number}/reviews", token)
     ]
+    comments = [
+        {"user": (c.get("user") or {}).get("login", ""), "body": c.get("body") or ""}
+        for c in _paged(f"{api}/repos/{repo}/issues/{number}/comments", token)
+    ]
+    comments += [{"user": r["user"], "body": r["body"]} for r in reviews if r["body"]]
     label_actors: Dict[str, str] = {}
     for ev in _paged(f"{api}/repos/{repo}/issues/{number}/events", token):
         if ev.get("event") == "labeled":
@@ -160,6 +261,8 @@ def fetch_pr_context(repo: str, number: int, token: str, api: str = "https://api
         "body": pr.get("body") or "",
         "reviews": reviews,
         "label_actors": label_actors,
+        "created_at": pr.get("created_at") or "",
+        "comments": comments,
     }
 
 
@@ -190,10 +293,13 @@ def main() -> int:
         labels=ctx["labels"],
         label_actors=ctx["label_actors"],
         pr_body=ctx["body"],
+        pr_created_at=ctx["created_at"],
+        comments=ctx["comments"],
     )
     status = "TEMİZ" if result["ok"] else "EKSİK ONAY"
     print(f"Risk Düzeyine Göre Onay Kapısı: {status}")
     print(f"- Sınıflandırıcı düzeyi: {risk_level.upper()} · Uygulanan düzey: {result['effective_level'].upper()}")
+    print(f"- Kip: {result['mode']}")
     print(f"- Geçerli onaylayanlar: {', '.join(result['approvers']) or 'yok'}")
     for msg in result["messages"]:
         print(f"- {msg}")
