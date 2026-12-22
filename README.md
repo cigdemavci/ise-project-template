@@ -87,3 +87,10 @@ Bu şablon depo, laboratuvar altındaki tüm öğrenci ve araştırma projeleri 
 - **SDLC Güvence Demonstrator'ı:** https://cigdemavci.github.io/agent-sdlc-assurance-demonstrator/
 - **Canlı Altyapı Demonstrator'ı:** https://cigdemavci.github.io/ise-infrastructure-demo/
 - **Research Lab Flagship Demonstrator:** https://cigdemavci.github.io/research-lab-demo/
+
+
+## Integrated Engineering Operations — v4.0 proposal (not released)
+
+- [SPEC-OPS-001: Integrated Delivery & Operational Assurance](docs/specs/SPEC-OPS-001-integrated-delivery.md) — requirements, acceptance tests and staged implementation plan; workflow changes not activated.
+- [CR-OPS-001 change record](docs/changes/CR-OPS-001-v4.0-proposal.md) — baseline-to-target delta, traceability and open verification.
+- [Operations Process Catalogue PR #18](https://github.com/cigdemavci/processes/pull/18) · [Integrated Ops R&D Report v1.0](https://github.com/cigdemavci/intelligent-sdlc/blob/main/docs/research/ISE_Lab_Integrated_Ops_RD_Report_v1.0.md)
