@@ -1,0 +1,103 @@
+name: Reusable Lab Test Gates
+on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        default: unittest
+      install-requirements:
+        type: boolean
+        default: false
+      legacy:
+        type: string
+        default: none
+permissions:
+  contents: read
+jobs:
+  suites:
+    name: ${{ matrix.suite.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - {name: Unit tests, path: unit}
+          - {name: Integration tests, path: integration}
+          - {name: Regression tests, path: regression}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install existing project requirements
+        if: inputs.install-requirements
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Run nonempty required suite
+        env:
+          LAB_SUITE: ${{ matrix.suite.path }}
+          LAB_RUNNER: ${{ inputs.runner }}
+        run: |
+          python - <<'PY'
+          import os, pathlib, subprocess, sys, unittest, xml.etree.ElementTree as ET
+          suite = os.environ["LAB_SUITE"]
+          runner = os.environ["LAB_RUNNER"]
+          root = pathlib.Path("tests") / suite
+          if suite not in {"unit", "integration", "regression"} or not root.is_dir():
+              sys.exit(f"Required test suite is missing: {root}")
+          if runner == "pytest":
+              report = pathlib.Path(os.environ["RUNNER_TEMP"]) / f"{suite}.xml"
+              result = subprocess.run([sys.executable, "-m", "pytest", str(root), "-q", "--junitxml", str(report)])
+              if result.returncode:
+                  sys.exit(result.returncode)
+              cases = list(ET.parse(report).iter("testcase"))
+              if not cases or all(case.find("skipped") is not None for case in cases):
+                  sys.exit("No executable tests ran")
+          elif runner == "unittest":
+              tests = unittest.defaultTestLoader.discover(str(root), pattern="test_*.py")
+              result = unittest.TextTestRunner(verbosity=2).run(tests)
+              if not result.wasSuccessful() or result.testsRun <= len(result.skipped):
+                  sys.exit("Suite failed or no executable tests ran")
+          else:
+              sys.exit("Unsupported test runner")
+          PY
+  legacy:
+    name: Existing test baseline
+    if: inputs.legacy != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install existing project requirements
+        if: inputs.install-requirements
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Run previously documented baseline
+        env:
+          BASELINE: ${{ inputs.legacy }}
+        run: |
+          python - <<'PY'
+          import os, re, subprocess, sys, unittest
+          profile = os.environ["BASELINE"]
+          if profile in {"unittest-tests", "unittest-root"}:
+              root = "tests" if profile == "unittest-tests" else "."
+              result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.discover(root))
+              if not result.wasSuccessful() or result.testsRun <= len(result.skipped):
+                  sys.exit("Baseline failed or no executable tests ran")
+          elif profile == "pytest-tests":
+              sys.exit(subprocess.call([sys.executable, "-m", "pytest", "tests", "-q"]))
+          elif profile == "monorepo":
+              result = subprocess.run([sys.executable, "run_all_tests.py"], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+              print(result.stdout)
+              counts = re.findall(r"^TOTAL\s+(\d+)\s+", result.stdout, re.MULTILINE)
+              if result.returncode or not counts or int(counts[-1]) == 0:
+                  sys.exit("Monorepo baseline failed or no tests ran")
+          else:
+              sys.exit("Unsupported baseline")
+          PY
