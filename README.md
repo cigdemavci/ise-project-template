@@ -87,3 +87,7 @@ Bu şablon depo, laboratuvar altındaki tüm öğrenci ve araştırma projeleri 
 - **SDLC Güvence Demonstrator'ı:** https://cigdemavci.github.io/agent-sdlc-assurance-demonstrator/
 - **Canlı Altyapı Demonstrator'ı:** https://cigdemavci.github.io/ise-infrastructure-demo/
 - **Research Lab Flagship Demonstrator:** https://cigdemavci.github.io/research-lab-demo/
+
+## Kalite modeli
+
+- [Kalite özellikleri, ölçülebilir kısıtlar ve doğrulama planı](docs/quality/QUALITY_MODEL.md) — proje kapsamı, eşik kaynağı ve revizyona bağlı kanıt durumu.
