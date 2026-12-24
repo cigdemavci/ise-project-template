@@ -182,3 +182,13 @@ Aşağıdaki `BREQ-*` kimlikleri bu belge için oluşturulan **izleme adaylarıd
 - **Kaynak:** [PR #1](https://github.com/cigdemavci/ise-project-template/pull/1)
 - **Durum:** Taslak/onaysız; kaynak iş kapsamından türetilmiştir.
 - **Kabul/karar:** Kaynak işin kapsamı ve kabul/inceleme kanıtı tamamlanıp ilgili revision üzerinde kaydedilmeli.
+
+<!-- task-board-plan-20261224:start -->
+## Görev panosu ve proje planı
+
+[TASK_BOARD.md](TASK_BOARD.md) günlük durum ve issue bağlantılarını; [PROJECT_PLAN.md](PROJECT_PLAN.md) kapsam, kilometre taşları, bağımlılıklar ve kabul kanıtını gösterir.
+
+### Issue eşleme güncellemesi — 24 Aralık 2026
+
+Bu bağlantı güncellemesi kaynak satırları kapatmaz veya kaynak tahminleri değiştirmez. Aynı iş kapsamındaki birden çok satır tek issue altında tutulabilir.
+<!-- task-board-plan-20261224:end -->
