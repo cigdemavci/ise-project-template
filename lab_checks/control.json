@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "mode": "software",
+  "required_evidence": [
+    "PROCESS_TAILORING.md",
+    "README.md",
+    ".github/workflows/assurance-gates.yml",
+    "docs/specs/SPEC-001-assurance-gate-hardening.md",
+    "docs/adoption-guide.md",
+    "AGENTS.md"
+  ],
+  "phase_gate": "No weakened tests, no self-approval; required checks and independent approval verified per downstream repository.",
+  "existing_executables": [],
+  "suites": {
+    "unit": [
+      {
+        "cwd": ".",
+        "args": [
+          "tests/unit"
+        ]
+      }
+    ],
+    "integration": [
+      {
+        "cwd": ".",
+        "args": [
+          "tests/contract"
+        ]
+      }
+    ],
+    "regression": [
+      {
+        "cwd": ".",
+        "args": [
+          "tests/unit",
+          "tests/negative",
+          "tests/contract"
+        ]
+      }
+    ]
+  }
+}
