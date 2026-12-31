@@ -51,6 +51,8 @@ python3 -m experiments.appendix_h.paired_analysis simulate --capability 0.15 --n
 
 ## 3. Tasarım
 
+A = Claude, B = OpenAI (sahip kararı, 2026-12-31). Sürümler henüz seçilmedi.
+
 | | Eleştirmen A | Eleştirmen B |
 | :-- | :-- | :-- |
 | **Üretici A** | aynı aile | farklı aile |
@@ -154,15 +156,16 @@ Eksik hücre, yinelenen satır veya eşit olmayan tekrar sayısı varsa araç ha
 - **Ortak eğitim verisi:** Farklı aileler benzer verilerle eğitilmiş olabilir. Δ'nın sıfıra yakın çıkması bununla da açıklanabilir.
 - **Görev türü:** Küçük Python görevleri büyük depoları temsil etmez. Eşzamanlılık, performans ve platform hataları yalnızca yan kümededir.
 - **Etiket hatası:** Gizli testlerin kaçırdığı bir hata, PR'ı yanlışlıkla temiz gösterir.
+- **Çıkar çatışması:** Bu protokolü ve analiz kodunu, deneydeki iki aileden biri olan Claude hazırladı. Ön kayıttan önce ikisini de bir insan incelemeli. Görevleri, gizli testleri ve referans çözümleri deneydeki iki aile de yazmamalı.
 - **Üslup sızıntısı:** Eleştirmen, köken satırları silinse de kendi ailesinin kod üslubunu tanıyabilir. Bu, ölçülen etkinin bir parçası sayılır.
 - **Ölçüt darlığı:** Test yazamayan ama hatayı doğru anlatan eleştirmen başarısız sayılır. Kanıtsız uyarı oranı bu yüzden ayrıca raporlanır.
 
 ## 9. Ön kayıttan önce sahibin kararları
 
-- [ ] **K1:** İki model ailesi ve sabitlenecek sürümler
+- [ ] **K1:** İki model ailesi ve sabitlenecek sürümler. *Aileler seçildi (sahip, 2026-12-31): Claude ve OpenAI. Sürümler bekliyor.*
 - [ ] **K2:** Bütçe üst sınırı
 - [ ] **K3:** En küçük önemli fark: 10 puan mı, 15 puan mı?
-- [ ] **K4:** Görevleri ve gizli testleri kim yazacak ve kim inceleyecek? (Üretici modeller yazmamalı.)
+- [ ] **K4:** Görevleri ve gizli testleri kim yazacak ve kim inceleyecek? (Claude ve OpenAI modelleri yazmamalı.)
 - [ ] **K5:** Gizli materyalin duracağı özel depo
 - [ ] **K6:** Yanlış alarm sınırı %15 kalsın mı?
 - [ ] **K7:** Ön kayıt yeri (ör. OSF) ve zamanı

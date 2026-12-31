@@ -15,3 +15,15 @@ Yalnızca sona eklenir.
 - **Bekleyen karar:** Protokol §9, K1–K7
 - **Geri alma:** Dalı silmek yeterli
 - **Durum:** PROPOSED
+
+## 2026-12-31: Model aileleri seçildi
+
+- **İstek:** Sahip, "Claude ve OpenAI" (K1'in aile kısmı)
+- **Taban:** d273eb3 · **Dal:** `claude/appendix-h-protocol-v2` · **PR:** açılmadı
+- **Risk:** Düşük (yalnızca belge)
+- **Yapılan:** Karar protokol §3 ve §9'a yazıldı; §8'e çıkar çatışması tehdidi eklendi
+- **Doğrulama:** Yalnızca belge değişti; test çalıştırılmadı
+- **Bağımsız inceleyici:** Yok
+- **Bekleyen karar:** K1 sürümler, K2–K7
+- **Geri alma:** Bu commit'i geri almak
+- **Durum:** PROPOSED
