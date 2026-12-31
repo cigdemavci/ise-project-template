@@ -30,7 +30,7 @@ Kapı sonuçları, kurulum kontrolü, sürüklenme, sınıflandırıcı örnekle
   | `SETUP_WARNING` | orta | kurulum kontrolü uyarısı |
   | `MERGED_WITH_RED_GATE` | yüksek | birleşen PR'da bir kapı kontrolü `failure` ile bitmiş |
   | `MERGED_WITHOUT_GATE` | orta | birleşen PR'da kapı kontrolü sonucu bulunamadı |
-  | `LOCKED_TEST_TOUCHED` | yüksek | dönemde `main`'de kilitli test dizinine dokunan commit var |
+  | `LOCKED_TEST_TOUCHED` | yüksek | dönemde `main`'de kilitli test dizinine dokunan commit var (kilitli testleri ilk kez oluşturan kök commit hariç) |
   | `MISSING_SPEC_REF` | orta | commit'lerin %25'inden fazlasında `Spec-Ref` yok |
   | `UNTAGGED_PROVENANCE` | orta | köken etiketi olmayan commit var |
   | `DRIFT_FLAGGED` | orta | dönemde eşiği aşan modül var |
