@@ -5,6 +5,34 @@
 
 ---
 
+
+## UML — Türkçe / English
+
+### Türkçe
+
+Kesikli oklar CI bileşeninin kullandığı doğrulama bileşenlerine yönelir. Aktivite görünümü insan incelemeli PR yolunu ve düzeltme döngülerini gösterir.
+
+![Bileşen diyagramı](https://raw.githubusercontent.com/cigdemavci/ise-lab-handbook/main/docs/uml/component.tr.svg)
+
+[Bileşen diyagramı · PlantUML](https://github.com/cigdemavci/ise-lab-handbook/blob/main/docs/uml/component.tr.puml)
+
+![Aktivite diyagramı](https://raw.githubusercontent.com/cigdemavci/ise-lab-handbook/main/docs/uml/activity.tr.svg)
+
+[Aktivite diyagramı · PlantUML](https://github.com/cigdemavci/ise-lab-handbook/blob/main/docs/uml/activity.tr.puml)
+
+### English
+
+Dashed arrows point from the CI component to the verification components it uses. The activity view follows a human-reviewed pull request, including revision loops.
+
+![Component diagram](https://raw.githubusercontent.com/cigdemavci/ise-lab-handbook/main/docs/uml/component.en.svg)
+
+[Component diagram · PlantUML](https://github.com/cigdemavci/ise-lab-handbook/blob/main/docs/uml/component.en.puml)
+
+![Activity diagram](https://raw.githubusercontent.com/cigdemavci/ise-lab-handbook/main/docs/uml/activity.en.svg)
+
+[Activity diagram · PlantUML](https://github.com/cigdemavci/ise-lab-handbook/blob/main/docs/uml/activity.en.puml)
+
+
 ## 1. Temel ilke: güven sınırı
 
 Çerçevedeki kontroller eşit değildir. Bir kısmı geliştiricinin makinesinde çalışır ve atlatılabilir. Bir kısmı GitHub'da çalışır ve bağlayıcıdır.
