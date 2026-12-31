@@ -1,5 +1,5 @@
 # Scheduled Governance Audits (v3.4 — Weekly Cumulative Drift + Monthly Low-Risk Classifier FN Audit)
-# Copy to `.github/workflows/scheduled-audits.yml` to activate automated governance sampling.
+# Her koşunun sonucu `🗂️ Denetim Kaydı (Audit Ledger)` issue'suna yazılır (SPEC-005).
 
 name: Scheduled Governance Audits (Drift & Classifier FN Sampling)
 
@@ -10,6 +10,11 @@ on:
     # Monthly 1st day 09:00 UTC — random low-risk PR sampling for classifier false-negative audit (p.2)
     - cron: "0 9 1 * *"
   workflow_dispatch:
+
+# SPEC-005 L5 — kayda yazan iş akışları sırayla çalışır; tek bir Denetim Kaydı issue'su oluşur.
+concurrency:
+  group: ise-audit-ledger
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -41,13 +46,32 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TITLE="⚠️ Kümülatif AI Sürüklenmesi — Zorunlu Mimari İnceleme"
-          EXISTING=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
-          if [ -n "$EXISTING" ]; then
-            gh issue comment "$EXISTING" --body-file drift.md
-          else
-            gh issue create --title "$TITLE" --body-file drift.md
+          python3 scripts/audit_ledger.py upsert-issue --repo "$GITHUB_REPOSITORY" \
+            --title "⚠️ Kümülatif AI Sürüklenmesi — Zorunlu Mimari İnceleme" --body-file drift.md
+
+      # SPEC-005 L2 — temiz haftada açık issue'ya bir kez "incelemeyi yazıp kapatın" yorumu (otomatik kapatmaz).
+      - name: Ask for human review outcome after a clean week
+        if: steps.drift.outputs.flagged == '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 scripts/audit_ledger.py drift-followup --repo "$GITHUB_REPOSITORY" --flagged 0 --run-url "$RUN_URL"
+
+      # SPEC-005 L1 — sonuç ne olursa olsun kalıcı kayıt.
+      - name: Record result in audit ledger
+        if: always() && steps.drift.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FLAGGED: ${{ steps.drift.outputs.flagged }}
+          OUTCOME: ${{ steps.drift.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$OUTCOME" != "success" ]; then STATUS=fail; echo "Sürüklenme ölçümü çalışmadı." > ledger.md
+          elif [ "$FLAGGED" = "0" ]; then STATUS=ok; echo "Hiçbir modül %35 eşiğini aşmadı." > ledger.md
+          else STATUS=warn; { echo "$FLAGGED modül eşiği aştı:"; grep "MİMARİ İNCELEME" drift.md || true; } > ledger.md
           fi
+          python3 scripts/audit_ledger.py record --repo "$GITHUB_REPOSITORY" --audit drift \
+            --status "$STATUS" --summary-file ledger.md --run-url "$RUN_URL"
 
   classifier-self-audit:
     name: Aylık Düşük Riskli PR Sınıflandırıcı FN Örneklem Denetimi
@@ -55,76 +79,39 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # yeniden hesaplama için tüm geçmiş (SPEC-005 L4)
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Filter merged low-risk PRs from risk-classification artifacts and sample randomly
+      - name: Sample merged low-risk PRs (artifact or recomputed level)
+        id: fn
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
         run: |
-          python3 - <<'PY'
-          import io, json, os, random, subprocess, zipfile
+          python3 scripts/sample_classifier_fn.py --repo "$GITHUB_REPOSITORY" --out fn.md --json-out fn.json
+          cat fn.md >> "$GITHUB_STEP_SUMMARY"
+          echo "sampled=$(python3 -c "import json;print(json.load(open('fn.json'))['sampled'])")" >> "$GITHUB_OUTPUT"
 
-          repo = os.environ["REPO"]
-          merged_raw = subprocess.check_output(
-              ["gh", "pr", "list", "--state", "merged", "--limit", "50", "--json", "number,title,url"],
-              text=True,
-          )
-          merged_by_num = {str(p["number"]): p for p in json.loads(merged_raw)}
+      - name: Open or update the monthly audit issue
+        if: steps.fn.outputs.sampled != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/audit_ledger.py upsert-issue --repo "$GITHUB_REPOSITORY" \
+            --title "🔍 Aylık Risk Sınıflandırıcısı Denetimi (Düşük Risk FN Örneklemi)" --body-file fn.md
 
-          artifacts_raw = subprocess.check_output(
-              ["gh", "api", f"repos/{repo}/actions/artifacts?per_page=100", "--jq", ".artifacts"],
-              text=True,
-          )
-          low_risk_prs = {}
-          for art in json.loads(artifacts_raw):
-              name = art.get("name", "")
-              if not name.startswith("risk-classification-pr-") or art.get("expired"):
-                  continue
-              pr_num = name.removeprefix("risk-classification-pr-")
-              if pr_num not in merged_by_num or pr_num in low_risk_prs:
-                  continue
-              try:
-                  zip_bytes = subprocess.check_output(
-                      ["gh", "api", f"repos/{repo}/actions/artifacts/{art['id']}/zip"]
-                  )
-                  with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
-                      data = json.loads(zf.read("risk-classification.json").decode("utf-8"))
-                  if data.get("risk_level") == "low":
-                      low_risk_prs[pr_num] = merged_by_num[pr_num]
-              except Exception:
-                  continue
-
-          candidates = list(low_risk_prs.values())
-          sample = random.sample(candidates, min(5, len(candidates)))
-          if not sample:
-              print("Örneklenecek birleşmiş düşük riskli PR artifact'ı bulunamadı.")
-              raise SystemExit(0)
-
-          lines = [
-              "## Aylık Risk Sınıflandırıcısı Denetimi (v3.4 — Düşük Risk Yanlış-Negatif Örneklemi)",
-              "",
-              f"Toplam {len(candidates)} birleşmiş düşük riskli PR arasından rastgele seçilen {len(sample)} PR:",
-              "",
-          ]
-          for pr in sample:
-              lines.append(f"- [ ] PR #{pr['number']}: {pr['title']} ({pr['url']})")
-          lines.extend(
-              [
-                  "",
-                  "Her PR'ı insan gözüyle yeniden sınıflandırın ve sonucu `docs/metrics/classifier-audit.csv` dosyasına işleyin.",
-              ]
-          )
-          with open("audit_issue.md", "w", encoding="utf-8") as f:
-              f.write("\n".join(lines) + "\n")
-          PY
-          if [ -f audit_issue.md ]; then
-            TITLE="🔍 Aylık Risk Sınıflandırıcısı Denetimi (Düşük Risk FN Örneklemi)"
-            EXISTING=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
-            if [ -n "$EXISTING" ]; then
-              gh issue comment "$EXISTING" --body-file audit_issue.md
-            else
-              gh issue create --title "$TITLE" --body-file audit_issue.md
-            fi
+      - name: Record result in audit ledger
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SAMPLED: ${{ steps.fn.outputs.sampled }}
+          OUTCOME: ${{ steps.fn.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$OUTCOME" != "success" ]; then STATUS=fail; echo "Örnekleme çalışmadı." > fn.md
+          elif [ "$SAMPLED" = "0" ]; then STATUS=skip
+          else STATUS=ok
           fi
+          python3 scripts/audit_ledger.py record --repo "$GITHUB_REPOSITORY" --audit fn-sample \
+            --status "$STATUS" --summary-file fn.md --run-url "$RUN_URL"

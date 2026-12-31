@@ -1,6 +1,7 @@
 # Setup Check — "Use this template" kapıları kopyalar ama dal korumasını/ruleset'i kopyalamaz.
 # Bu iş akışı, kapıların gerçekten bağlayıcı olup olmadığını doğrular; değilse bir issue açar
-# ve kırmızıya düşer. Sorun giderildiğinde issue'yu otomatik kapatır. (ADR-003)
+# ve kırmızıya düşer; yalnız uyarı varsa issue açar ama kırmızıya düşmez. Sorun giderildiğinde
+# issue'yu otomatik kapatır (ADR-003). Her koşu Denetim Kaydı'na yazılır (SPEC-005).
 
 name: Setup Check (Kapılar Bağlayıcı mı?)
 
@@ -10,6 +11,10 @@ on:
   schedule:
     - cron: "17 7 * * 1"
   workflow_dispatch:
+
+concurrency:
+  group: ise-audit-ledger
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -33,21 +38,42 @@ jobs:
           python3 scripts/check_setup.py --repo "$GITHUB_REPOSITORY" --branch main --json > setup.json
           cat setup.md | tee -a "$GITHUB_STEP_SUMMARY"
           echo "has_errors=$(python3 -c "import json;print(str(json.load(open('setup.json'))['has_errors']).lower())")" >> "$GITHUB_OUTPUT"
+      # SPEC-005 L3 — hata: issue + kırmızı; yalnız uyarı: issue (kırmızı değil); temiz: issue kapanır.
       - name: Open, update or close the setup issue
+        id: issue
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HAS_ERRORS: ${{ steps.check.outputs.has_errors }}
         run: |
           TITLE="⚙️ Kurulum Eksik — Güvence Kapıları Henüz Bağlayıcı Değil"
-          EXISTING=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
-          if [ "$HAS_ERRORS" = "true" ]; then
-            if [ -n "$EXISTING" ]; then
-              gh issue comment "$EXISTING" --body-file setup.md
-            else
-              gh issue create --title "$TITLE" --body-file setup.md
-            fi
-            echo "::error::Kurulum eksik: kapılar bağlayıcı değil (ayrıntı: iş özeti / issue)."
-            exit 1
-          elif [ -n "$EXISTING" ]; then
-            gh issue close "$EXISTING" --comment "✅ Kurulum kontrolü temiz; issue otomatik kapatıldı."
-          fi
+          ACTION=$(python3 scripts/audit_ledger.py setup-action --repo "$GITHUB_REPOSITORY" --title "$TITLE" --setup-json setup.json)
+          echo "action=$ACTION" >> "$GITHUB_OUTPUT"
+          case "$ACTION" in
+            fail|upsert)
+              python3 scripts/audit_ledger.py upsert-issue --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file setup.md ;;
+            close)
+              echo "✅ Kurulum kontrolü temiz; issue otomatik kapatıldı." > closed.md
+              python3 scripts/audit_ledger.py close-issue --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file closed.md ;;
+          esac
+
+      - name: Record result in audit ledger
+        if: always() && steps.check.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTION: ${{ steps.issue.outputs.action }}
+          OUTCOME: ${{ steps.check.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          case "$OUTCOME:$ACTION" in
+            success:fail) STATUS=fail ;;
+            success:upsert) STATUS=warn ;;
+            success:*) STATUS=ok ;;
+            *) STATUS=fail; echo "Kurulum kontrolü çalışmadı." > setup.md ;;
+          esac
+          python3 scripts/audit_ledger.py record --repo "$GITHUB_REPOSITORY" --audit setup \
+            --status "$STATUS" --summary-file setup.md --run-url "$RUN_URL"
+
+      - name: Fail when gates are not binding
+        if: steps.issue.outputs.action == 'fail'
+        run: |
+          echo "::error::Kurulum eksik: kapılar bağlayıcı değil (ayrıntı: iş özeti / issue)."
+          exit 1
