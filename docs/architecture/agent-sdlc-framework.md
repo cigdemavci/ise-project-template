@@ -1,7 +1,7 @@
 # Agent Destekli SDLC Güvence Çerçevesi — Mimari Görünüm
 
 > Bu belge, *Agent Destekli SDLC — Mühendislik Muhakemesi ve Güvence Kılavuzu (v3.4)* ile bu şablon reposundaki uygulamayı mimari bir model olarak anlatır: katmanlar, servisler, olaylar, CI/CD görünümü ve dağıtık sistem görünümü.
-> Dosya adları bu reponun Aralık 2026 durumuna göredir.
+> Dosya adları ve durum bilgileri bu reponun 31 Aralık 2026 tarihli `main` dalına (`34f3c3c`) göredir. İlk sürüm 6 Aralık 2026'da yazıldı; o tarihten sonra kapanan maddeler [Bölüm 7](#7-yol-haritası)'de "Durum" sütununda gösterilir.
 
 ---
 
@@ -50,12 +50,12 @@ Dashed arrows point from the CI component to the verification components it uses
 | # | Katman | Görevi | Bu repodaki karşılığı | Bağlayıcı mı? |
 |---|---|---|---|---|
 | 1 | **Bağlam** | Agent'a ne yapması gerektiğini söyler | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `docs/templates/spec-template.md`, `docs/adr/` | Hayır, talimattır |
-| 2 | **Yürütme ve izolasyon** | Agent'ın neye erişebileceğini sınırlar | `.claude/settings.json` (sandbox, izin kuralları), `.codex/config.toml`, onaylı MCP listesi | Kısmen; ağ sandbox'ı gerçek sınırdır, komut kalıbı yasakları kolaylıktır |
-| 3 | **Yerel koruma** | Hatayı anında, geliştiricinin makinesinde yakalar | `.claude/hooks/protect-tests.sh`, `.agents/hooks/guard_pre_tool.py` | Hayır, atlatılabilir |
-| 4 | **Köken** | Kimin, hangi araç ve modelle ne yaptığını kaydeder | `.githooks/prepare-commit-msg`, commit trailer'ları, PR'daki köken etiketi | Şu an beyan düzeyinde; imza doğrulaması isteğe bağlı |
-| 5 | **Bağlayıcı doğrulama** | Değişikliği kanıtla sınar | `docs/ci/assurance-gates.yml` ve `scripts/` altındaki kapılar | **Evet** |
-| 6 | **Karar ve yönetişim** | Kimin onay vereceğini ve neyin birleşeceğini belirler | `.github/CODEOWNERS`, ruleset ve bypass listesi, GSN şablonu, insan incelemesi, eleştirmen (yalnızca tavsiye) | **Evet** |
-| 7 | **Ölçüm ve geri besleme** | Sistemin işleyip işlemediğini gösterir, bulguyu kurala çevirir | `docs/ci/scheduled-audits.yml`, `scripts/collect_sdlc_metrics.py`, `scripts/run_pass_k_eval.py`, `experiments/appendix_h/` | Geri besleme 1. katmana döner |
+| 2 | **Yürütme ve izolasyon** | Agent'ın neye erişebileceğini sınırlar | `.claude/settings.json` (sandbox, izin kuralları), `.codex/config.toml`, onaylı MCP listesi (`docs/policy/approved-mcp-servers.json`) | Kısmen; ağ sandbox'ı gerçek sınırdır, komut kalıbı yasakları kolaylıktır |
+| 3 | **Yerel koruma** | Hatayı anında, geliştiricinin makinesinde yakalar | `.claude/hooks/protect-tests.sh`, `.agents/hooks/guard_pre_tool.py`, `.cursor/hooks.json`, `.github/hooks/pre-tool-use.json` (Copilot) | Hayır, atlatılabilir |
+| 4 | **Köken** | Kimin, hangi araç ve modelle ne yaptığını kaydeder | `.githooks/prepare-commit-msg`, commit trailer'ları, PR'daki köken etiketi | Trailer'ın varlığı CI'da zorunlu; içeriği hâlâ beyan. Yüksek riskte imza doğrulaması açılabilir ama varsayılan kapalı |
+| 5 | **Bağlayıcı doğrulama** | Değişikliği kanıtla sınar | `.github/workflows/assurance-gates.yml`, `.github/workflows/reusable-assurance-gates.yml` ve `scripts/` altındaki kapılar (PR'da base commit'ten çalışır) | **Evet** |
+| 6 | **Karar ve yönetişim** | Kimin onay vereceğini ve neyin birleşeceğini belirler | `.github/CODEOWNERS`, ruleset ve bypass listesi (`docs/ci/org-ruleset-main.json`), riske göre onay kapısı (`.github/workflows/approval-gate.yml`, `.github/approval-policy.json`), kurulum kontrolü (`.github/workflows/setup-check.yml`), GSN şablonu, insan incelemesi, eleştirmen (yalnızca tavsiye) | **Evet** |
+| 7 | **Ölçüm ve geri besleme** | Sistemin işleyip işlemediğini gösterir, bulguyu kurala çevirir | `.github/workflows/scheduled-audits.yml`, `scripts/collect_sdlc_metrics.py`, `scripts/run_pass_k_eval.py`, `experiments/appendix_h/` | Geri besleme 1. katmana döner |
 
 **Güven sınırı 4. ile 5. katman arasındadır.** 1–4. katmanlar geliştirici ortamındadır. 5–6. katmanlar güvenin dayandığı yerdir.
 
@@ -109,19 +109,24 @@ Politika mimarisi terimleriyle:
 | Köken yazıcı | Commit'e trailer ekler | 4 | `.githooks/prepare-commit-msg` |
 | **Risk sınıflandırıcı (PDP)** | Hangi kapıların çalışacağına karar verir | 5 | `scripts/classify_risk.py` |
 | Test kilidi doğrulayıcı | Kilitli test ve test zayıflatma (D1) | 5 | `scripts/check_test_lock.py` |
-| Secret tarayıcı | Gömülü anahtar ve token | 5 | `scripts/scan_secret_content.py` |
-| Bağımlılık doğrulayıcı | İzin listesi ve paket varlığı (slopsquatting) | 5 | `scripts/check_dependencies.py`, `.github/allowed-packages.txt` |
+| İzole kilitli test koşucu | Kilitli testleri base commit'teki hâlleriyle, PR'ın test yardımcılarından yalıtılmış olarak çalıştırır (D1) | 5 | `scripts/run_locked_tests_isolated.py` |
+| Secret tarayıcı | Gömülü anahtar ve token | 5 | `scripts/scan_secret_content.py`, Gitleaks |
+| Bağımlılık doğrulayıcı | İzin listesi ve paket varlığı (slopsquatting), bilinen açıklar | 5 | `scripts/check_dependencies.py`, `.github/allowed-packages.txt`, OSV-Scanner |
+| MCP şema kilidi | Onaylı MCP sunucuları ve şema özeti (D5) | 5 | `scripts/check_mcp_schema_lock.py`, `docs/policy/approved-mcp-servers.json` |
+| Statik analiz | ruff ve Semgrep | 5 | `.semgrep/`, `assurance-gates.yml` içindeki ayrı job |
 | Mutation koşucu | Diff tabanlı mutation testi (Sn2, D2) | 5 | `scripts/run_diff_mutation.py`, `docs/policy/excluded-mutants.md` |
 | Sıra doğrulayıcı | Testler koddan önce mi (D3) | 5 | `scripts/check_commit_order.py` |
 | Köken doğrulayıcı | Trailer, imza ve model ailesi (D4) | 5 | `scripts/verify_provenance_trailer.py` |
 | Yüksek risk kapısı | Spec bağlantısı ve D1–D5 beyanı | 5 | `scripts/classify_risk.py --enforce-high-risk` |
 | Onay yetkilisi | Kimin onaylayacağını belirler | 6 | `.github/CODEOWNERS`, ruleset |
+| **Onay kapısı (PDP + PEP)** | Risk düzeyine göre onay sayısını ve onaylayan grubunu denetler (düşük: 1, orta: kıdemli, yüksek: mimari + güvenlik) | 6 | `scripts/check_approvals.py`, `.github/approval-policy.json`, `.github/workflows/approval-gate.yml` |
+| Kurulum denetçisi | Dal koruması, zorunlu kontrol ve CODEOWNERS gerçekten açık mı | 6 | `scripts/check_setup.py`, `.github/workflows/setup-check.yml` |
 | Eleştirmen | Farklı aileden inceleme (Sn4, yalnızca tavsiye) | 6 | `docs/ci/cross-family-critic.yml` (şablon) |
-| Sürüklenme denetçisi | Kümülatif tetikleyici | 7 | `scripts/check_cumulative_drift.py` |
-| Sınıflandırıcı denetçisi | Yanlış negatif örneklemi | 7 | `docs/ci/scheduled-audits.yml`, `docs/metrics/classifier-audit.csv` |
-| Ölçüm ve deney | pass^k, Ek H, SDLC metrikleri | 7 | `scripts/run_pass_k_eval.py`, `scripts/analyze_appendix_h.py`, `scripts/collect_sdlc_metrics.py` |
+| Sürüklenme denetçisi | Kümülatif tetikleyici | 7 | `scripts/check_cumulative_drift.py`, `.github/workflows/scheduled-audits.yml` |
+| Sınıflandırıcı denetçisi | Düşük riskli PR'lardan rastgele örneklemle yanlış negatif denetimi | 7 | `.github/workflows/scheduled-audits.yml`, `docs/metrics/classifier-audit.csv` |
+| Ölçüm ve deney | pass^k, Ek H, SDLC metrikleri (`evals/baseline_report.json` gerçek LLM ölçümü değil, kurulum doğrulamasıdır) | 7 | `scripts/run_pass_k_eval.py`, `scripts/analyze_appendix_h.py`, `scripts/collect_sdlc_metrics.py` |
 
-**Merkezi karar noktası risk sınıflandırıcıdır.** Pipeline'ın şeklini o belirler: mutation testi orta ve yüksek riskte, commit sırası kontrolü yalnızca yüksek riskte çalışır. Bu yüzden kılavuz v3.4, sınıflandırıcının kendisinin de denetlenmesini ister.
+**Merkezi karar noktası risk sınıflandırıcıdır.** Pipeline'ın şeklini o belirler: mutation testi orta ve yüksek riskte, commit sırası kontrolü yalnızca yüksek riskte çalışır. Onay kapısı da onay sayısını aynı sınıflandırıcının sonucuna göre belirler; yani sınıflandırıcı hem kanıtın hem kararın şeklini belirliyor. Bu yüzden kılavuz v3.4, sınıflandırıcının kendisinin de denetlenmesini ister.
 
 ---
 
@@ -206,10 +211,16 @@ Dağıtım kolu (feature flag, canary, rollback) kılavuzda tanımlıdır, bu ş
 
 ### 5.2 Gözlemler
 
-1. **Kontrol kodu PR'dan çalışıyor.** Kapı betikleri PR'ın kendi kodundan çalıştırılıyor. Bir PR, kendi doğrulayıcısını değiştirebilir. CODEOWNERS'a yol eklemek bunu hafifletir ama kalıcı çözüm değildir. Kalıcı çözüm, betikleri hedef daldan (base SHA) ya da ayrı bir merkezi repodan, sürümü sabitlenmiş bir reusable workflow ile çalıştırmaktır. Böylece bütün öğrenci repoları aynı kontrol setini paylaşır ve şablon kopyaları zamanla ayrışmaz.
-2. **Bütün kapılar tek job'da.** Her kapı ayrı job ve ayrı zorunlu kontrol olursa üç şey kazanılır: paralel çalışma, PR ekranında hangi kapının düştüğünün görünmesi, ve kapı başına metrik.
-3. **CD yarısı yok.** Riske göre dağıtım ve operasyonel güvence argümanı, kılavuzda olup şablonda olmayan en büyük parçadır.
-4. **DORA metrikleri köken etiketine göre ayrıştırılabilir.** Kılavuz Bölüm 6'nın istediği budur. `collect_sdlc_metrics.py` bunun için başlangıç noktasıdır.
+> İlk sürümdeki dört gözlemin durumu aşağıda her maddenin başında belirtilmiştir.
+
+1. **[Kapandı] Kontrol kodu PR'dan çalışıyordu.** İlk sürümde kapı betikleri PR'ın kendi kodundan çalışıyordu; bir PR kendi doğrulayıcısını değiştirebiliyordu. Şimdi:
+   - `assurance-gates.yml` ve `approval-gate.yml`, doğrulayıcıları PR'ın base commit'inden ayrı bir çalışma ağacına (`git worktree add … $BASE_SHA`) çıkarıp oradan çalıştırıyor.
+   - `reusable-assurance-gates.yml`, öğrenci repolarının çağırabileceği bir reusable workflow. Betikleri `control_plane_repo` ve `control_plane_ref` girdileriyle merkezi repodan alıyor.
+   - `scripts/`, `docs/policy/`, `docs/ci/`, `.codex/`, `.githooks/` artık CODEOWNERS altında.
+   - **Açık kalan:** `control_plane_ref` varsayılanı `main`. Sürüm etiketi ya da commit SHA ile sabitlenmezse merkezi repodaki her değişiklik bütün projelere anında yansır. Projelerin `@v1` gibi bir etiket kullanması önerilir.
+2. **[Kısmen] Bütün kapılar tek job'da.** Statik analiz (ruff + Semgrep), onay kapısı ve kurulum kontrolü artık ayrı job veya ayrı workflow. Risk sınıflandırma, test kilidi, mutation, bağımlılık, köken ve commit sırası kapıları ise hâlâ tek job (`Deterministik CI, Risk Sınıflandırma ve Test Kilidi`) içinde ve tek bir `FAILED` toplayıcısıyla sonuçlanıyor. Bu yüzden PR ekranında hangi kapının düştüğü yalnızca job özetinden okunabiliyor. Örneğin Aralık 2026'daki açık PR'ların çoğu yalnızca köken trailer'ı eksik olduğu için kırmızı; bu da ekranda "Deterministik CI" olarak görünüyor.
+3. **[Açık] CD yarısı yok.** Riske göre dağıtım ve operasyonel güvence argümanı, kılavuzda olup şablonda olmayan en büyük parçadır.
+4. **[Açık] DORA metrikleri köken etiketine göre ayrıştırılabilir.** Kılavuz Bölüm 6'nın istediği budur. `collect_sdlc_metrics.py` bunun için başlangıç noktasıdır.
 
 ---
 
@@ -233,33 +244,41 @@ Dağıtım kolu (feature flag, canary, rollback) kılavuzda tanımlıdır, bu ş
 
 ### 6.1 Kontrol düzlemi ile veri düzlemi ayrılmalı
 
-Bu turlarda bulunan hataların çoğu aynı kökten geliyor: denetleyen kod, denetlenen kodla aynı yerde ve aynı PR'da değişebiliyor. Dağıtık sistemlerde kontrol düzlemi veri düzleminden ayrılır. Bu çerçevede de doğrulayıcı, doğruladığı değişiklikten gelmemelidir.
+İlk incelemelerde bulunan hataların çoğu aynı kökten geliyordu: denetleyen kod, denetlenen kodla aynı yerde ve aynı PR'da değişebiliyordu. Dağıtık sistemlerde kontrol düzlemi veri düzleminden ayrılır. Bu çerçevede de doğrulayıcı, doğruladığı değişiklikten gelmemelidir.
+
+**Durum (31 Aralık 2026):** Ayrım uygulandı. PR'da doğrulayıcılar base commit'ten ya da merkezi repodan çalışıyor (bkz. [5.2](#52-gözlemler), madde 1). Kalan zayıflık yönetişim tarafında: kontrol düzlemi hâlâ aynı repoda duruyor ve onu değiştirme yetkisi tek kişide (CODEOWNERS'taki tek sahip). Kontrol düzlemi ayrı bir repoya taşınırsa ve değişiklikleri ikinci bir kişinin onayına bağlanırsa bu da kapanır.
 
 ### 6.2 Güvenlik (safety) ve canlılık (liveness)
 
 "Hata durumunda engelle" ilkesi bu ikisi arasında bir seçimdir:
 
-- **Canlılık hatası:** Sistem güvenli ama çalışmıyor. Örnek: Mac'teki `realpath -m` sorunu yüzünden her düzenlemenin engellenmesi.
-- **Güvenlik hatası:** Sistem çalışıyor ama koruyamıyor. Örnek: Zincirleme komutla (`… && rm -rf tests/contract`) yerel korumanın aşılması.
+- **Canlılık hatası:** Sistem güvenli ama çalışmıyor. Örnek: Mac'teki `realpath -m` sorunu yüzünden her düzenlemenin engellenmesi (düzeltildi: önce `python3` ile yol normalleştirme).
+- **Güvenlik hatası:** Sistem çalışıyor ama koruyamıyor. Örnek: Zincirleme komutla (`… && rm -rf tests/contract`) yerel korumanın aşılması (düzeltildi: zincir, boru ve alt kabuk içeren komutlar artık izin listesine alınmıyor).
+
+Aralık 2026'daki açık PR'lar canlılık tarafından bir örnek daha veriyor: köken trailer'ı zorunlu olduktan sonra, trailer sözleşmesini bilmeyen başka bir agent'ın açtığı PR'ların hepsi kırmızıya düştü. Kapı doğru çalışıyor, ama sözleşme yalnızca bu repodaki hook'ta ve dokümanda yazılı olduğu için her yeni araç aynı hataya düşüyor.
 
 Her kapı için hangi tarafın seçildiği açıkça yazılmalıdır.
 
 ### 6.3 Sıralama nedenselliğe dayanmalı
 
-D3 ("testler koddan önce yazıldı") bir sıralama iddiasıdır. Commit zaman damgaları değiştirilebilir. `check_commit_order.py` şu an `git log --reverse` kullanıyor; bu varsayılan olarak tarih sırasını izler. Sıranın commit ağacındaki ata-torun ilişkisinden çıkarılması için `--topo-order` eklenmesi önerilir.
+D3 ("testler koddan önce yazıldı") bir sıralama iddiasıdır. Commit zaman damgaları değiştirilebilir. İlk sürümde `check_commit_order.py` yalnızca `git log --reverse` kullanıyordu; bu, tarih sırasını izler. Şimdi `--topo-order --reverse` kullanıyor: sıra commit ağacındaki ata-torun ilişkisinden çıkarılıyor, sahte zaman damgası sırayı değiştiremiyor.
+
+Kalan sınır: Topolojik sıra yalnızca commit'lerin hangi sırayla *kaydedildiğini* kanıtlar, testlerin gerçekten spec'ten ve koddan bağımsız yazıldığını kanıtlamaz. Bir agent kodu önce yazıp, sonra testi ve kodu iki ayrı commit'e bölebilir. D3'ün bu yönü hâlâ insan incelemesine ve ayrı oturum kuralına dayanıyor.
 
 ---
 
 ## 7. Yol haritası
 
-| Öncelik | Öneri | Katman |
-|---|---|---|
-| 1 | Kontrol düzlemini ayırmak: kapı betiklerini base SHA'dan veya merkezi bir reusable workflow'dan çalıştırmak | 5, 6 |
-| 2 | Her kapıyı ayrı job ve ayrı zorunlu kontrol yapmak | 5 |
-| 3 | Olay günlüğü: her olayı Spec-Ref ile ilişkilendirip yalnızca ekleme yapılabilen bir kayda yazmak | 7 |
-| 4 | Kapı etkinliği metriği: her kapının ne sıklıkla düştüğü ve düştüğünde ne sıklıkla gerçek bir sorun yakaladığı | 7 |
-| 5 | Dağıtım ve operasyon katmanı: riske göre dağıtım ve operasyonel güvence argümanı | Dağıtım |
-| 6 | Kökenin harness tarafından yazılması ve imza doğrulamasının zorunlu olması | 4 |
+| Öncelik | Öneri | Katman | Durum (31 Aralık 2026) |
+|---|---|---|---|
+| 1 | Kontrol düzlemini ayırmak: kapı betiklerini base SHA'dan veya merkezi bir reusable workflow'dan çalıştırmak | 5, 6 | **Kapandı.** Base commit'ten çalışma ve `reusable-assurance-gates.yml`. Açık: `control_plane_ref` varsayılanı `main`; sürüm sabitleme önerilir |
+| 2 | Her kapıyı ayrı job ve ayrı zorunlu kontrol yapmak | 5 | **Kısmen.** Statik analiz, onay ve kurulum kontrolü ayrı; çekirdek kapılar hâlâ tek job |
+| 3 | Olay günlüğü: her olayı Spec-Ref ile ilişkilendirip yalnızca ekleme yapılabilen bir kayda yazmak | 7 | **Açık.** CI çıktısı artifact olarak saklanıyor (risk sınıflandırma JSON'u); ayrı bir olay kaydı yok. İlgili: issue #19 |
+| 4 | Kapı etkinliği metriği: her kapının ne sıklıkla düştüğü ve düştüğünde ne sıklıkla gerçek bir sorun yakaladığı | 7 | **Açık.** 2. madde tamamlanmadan kapı başına sayım zor. İlgili: Aşama 4 |
+| 5 | Dağıtım ve operasyon katmanı: riske göre dağıtım ve operasyonel güvence argümanı | Dağıtım | **Açık.** İlgili: PR #28 (taslak) |
+| 6 | Kökenin harness tarafından yazılması ve imza doğrulamasının zorunlu olması | 4 | **Kısmen.** Trailer'ın varlığı zorunlu; imza doğrulaması seçenek olarak var (`require_signed_commits`, `ISE_REQUIRE_SIGNED_HIGH`) ama varsayılan kapalı. Trailer'ı harness değil, geliştiricinin ortam değişkeni yazıyor. İlgili: issue #16, #23 |
+| 7 | *(Yeni)* Köken sözleşmesini araçtan bağımsız hâle getirmek: trailer'ı her agent'ın kendi yapılandırmasına eklemek ya da eksik trailer'ı PR açıklamasından tamamlamaya izin veren açık bir yol tanımlamak | 4 | **Açık.** Gerekçe: 6.2'deki canlılık örneği |
+| 8 | *(Yeni)* Riske göre onay kapısının tek insanlı labda çalışabilmesi | 6 | **Açık.** `approval-policy.json`'da üç grup da aynı kişi; yüksek risk iki farklı kişi istediği için yalnızca bypass ile birleşebiliyor. İlgili: PR #13 (SPEC-003 tek insan kipi), issue #21 |
 
 ---
 
@@ -327,7 +346,7 @@ Bu çerçeve üçünü tek bir PR yaşam döngüsünde birleştiriyor. Defeater'
 **Dezavantajlar**
 
 - **Ampirik doğrulama yok:** Kapıların gerçekten hata yakaladığına dair ölçüm henüz yok; Ek H verisi sentetik. Literatürdeki çalışmalar (ImpossibleBench, AIDev, Meta ACH) büyük veriyle ölçüm yapıyor.
-- **Biçimsel garanti yok:** CaMeL veya Progent'ten farklı olarak, sağlanan güvenlik bir ispatla değil kapıların toplamıyla elde ediliyor. Kapıların kendisi de aşılabiliyor (6.1).
+- **Biçimsel garanti yok:** CaMeL veya Progent'ten farklı olarak, sağlanan güvenlik bir ispatla değil kapıların toplamıyla elde ediliyor. Kontrol düzlemi artık PR'dan ayrı çalışıyor, ama onu değiştirme yetkisi tek kişide (6.1).
 - **Risk sınıflandırıcı sezgisel:** Yol ve anahtar kelime temelli. Felderer'in taksonomisindeki olasılık ve etki tahminleri yok.
 - **Köken zayıf:** Trailer'lar geliştirici beyanı. in-toto/SLSA düzeyinde imzalı bir zincir değil.
 - **Maliyet ve sürtünme:** Yedi katman küçük ekipler için ağır. Sürtünmenin geliştirici davranışına etkisi ölçülmedi.
