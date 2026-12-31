@@ -1,5 +1,7 @@
 # Ek H Ampirik Deney Protokolü — Farklı Model Ailesiyle Çapraz Doğrulama (Q1 Yayın / Tez Çerçevesi)
 
+> **Bu sürüm (v1) deneyde kullanılmamalıdır.** Tek üreticili tasarımı, eleştirmenler arasındaki genel yetenek farkını model çeşitliliği etkisinden ayıramaz. Yerine önerilen taslak: [`protocol-v2.md`](protocol-v2.md) (sahip onayı bekliyor).
+
 > **Kaynak:** *Agent Destekli SDLC — Mühendislik Muhakemesi ve Güvence Kılavuzu (s. 28–29, Ek H)*  
 > **Hedef Dergi / Konferanslar:** IEEE TSE, Empirical Software Engineering (EMSE), ICSE, FSE, ASE
 
