@@ -155,6 +155,37 @@ class TestIsolation(unittest.TestCase):
             self.assertEqual(run_tests(Path(tmp), [sys.executable, "-c", code], 30)[0], "pass")
 
 
+class TestUnannotatedCode(unittest.TestCase):
+    def test_run_time_type_reveals_an_unchecked_string(self):
+        # Found on a real project: None and True crash label().upper(), but any string goes unnoticed.
+        src = """
+            def label(name):
+                return name.strip()
+
+            def show(name):
+                print(label(name).upper())
+                return 3
+        """
+        tests = """
+            import unittest
+            from src import lib
+
+            class T(unittest.TestCase):
+                def test_show(self):
+                    self.assertEqual(lib.show(" a "), 3)
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            result = audit(make_project(tmp, src, tests), "src", COMMAND)
+        found = {f["function"]: f for f in result["functions"]}
+        self.assertEqual(found["label"]["replacements"], {"''": "pass", "'A'": "pass"})
+        self.assertEqual(found["label"]["status"], "pseudo-tested")
+        self.assertEqual(found["show"]["replacements"], {"0": "fail", "1": "fail"})
+
+    def test_test_files_are_not_audited(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual({f.path for f in find_functions(make_project(tmp), ".")}, {"src/lib.py"})
+
+
 class TestMutation(unittest.TestCase):
     def values(self, code):
         return replacement_values(ast.parse(textwrap.dedent(code)).body[0])

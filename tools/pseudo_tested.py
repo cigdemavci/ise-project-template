@@ -86,8 +86,12 @@ def _is_stub(func: Any) -> bool:
     return True
 
 
-def replacement_values(func: Any) -> Tuple[str, ...]:
-    """Trivial return values that fit the function's annotation as well as possible."""
+def replacement_values(func: Any, observed: Sequence[str] = ()) -> Tuple[str, ...]:
+    """Trivial return values of the annotated type, else of the types seen at run time.
+
+    A value of the wrong type mostly crashes the caller, which looks like a
+    detected fault although no test checks the result.
+    """
     if _is_generator(func):
         return ("<empty generator>",)
     returns = [n.value for n in _own_nodes(func) if isinstance(n, ast.Return) and n.value is not None]
@@ -102,7 +106,10 @@ def replacement_values(func: Any) -> Tuple[str, ...]:
     if isinstance(annotation, ast.Subscript):
         annotation = annotation.value
     name = ast.unparse(annotation).split(".")[-1] if annotation is not None else ""
-    values = TYPED_VALUES.get(ALIASES.get(name, name), ("None", "True"))
+    values = TYPED_VALUES.get(ALIASES.get(name, name), ())
+    if not values:
+        known = [TYPED_VALUES[t] for t in sorted(observed) if t in TYPED_VALUES]
+        values = tuple(v for group in known for v in group) or ("None", "True")
     # A function that is just `return True` cannot be distinguished from that replacement.
     body = [s for s in func.body if not (isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant))]
     if len(body) == 1 and isinstance(body[0], ast.Return):
@@ -125,9 +132,15 @@ def _walk_functions(tree: ast.Module):
     yield from visit(tree.body, "")
 
 
+def _is_test_file(path: Path) -> bool:
+    return (path.name.startswith("test_") or path.name in ("tests.py", "conftest.py")
+            or path.stem.endswith("_test") or bool({"test", "tests"} & set(path.parts[:-1])))
+
+
 def find_functions(root: Path, src: str) -> List[Function]:
     base = root / src
-    files = [base] if base.is_file() else sorted(base.rglob("*.py"))
+    files = [base] if base.is_file() else [
+        f for f in sorted(base.rglob("*.py")) if not _is_test_file(f.relative_to(root))]
     found = []
     for file in files:
         if "__pycache__" in file.parts:
@@ -155,13 +168,38 @@ def mutate(source: str, line: int, value: str) -> str:
     return ast.unparse(ast.fix_missing_locations(tree))
 
 
+class _RecordReturnType(ast.NodeTransformer):
+    """Wrap returned values so that the name of their type is left in a marker file."""
+
+    def __init__(self, marker: Path):
+        self.marker = marker
+
+    def _skip(self, node: ast.AST) -> ast.AST:
+        return node
+
+    visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = visit_Lambda = _skip
+
+    def visit_Return(self, node: ast.Return) -> ast.Return:
+        if node.value is not None:
+            recorder = ast.parse(
+                "(lambda v: (__import__('pathlib').Path("
+                f"{str(self.marker) + '.'!r} + type(v).__name__.replace('NoneType', 'None')).touch(), v)[1])(0)",
+                mode="eval").body
+            recorder.args = [node.value]
+            node.value = recorder
+        return node
+
+
 def instrument(source: str, markers: Dict[int, Path]) -> str:
-    """Make each listed function create its marker file when it is called."""
+    """Make each listed function record that it was called and which types it returned."""
     tree = ast.parse(source)
     for _, node in _walk_functions(tree):
         if node.lineno in markers:
             doc, rest = _split_docstring(node.body)
             call = ast.parse(f"__import__('pathlib').Path({str(markers[node.lineno])!r}).touch()").body
+            if not _is_generator(node):
+                recorder = _RecordReturnType(markers[node.lineno])
+                rest = [recorder.visit(stmt) for stmt in rest]
             node.body = doc + call + rest
     return ast.unparse(ast.fix_missing_locations(tree))
 
@@ -229,7 +267,14 @@ def audit(root: Path, src: str, command: Sequence[str], workers: int = 1,
             (copies[0] / p).write_text(originals[p], encoding="utf-8")
         if state != "pass":
             raise AuditError("Testler, kapsama ölçümü eklenince geçmiyor.\n" + output)
-        covered = [f for f in functions if markers[f].exists()]
+        refined = {}
+        for p in paths:
+            nodes = {n.lineno: n for _, n in _walk_functions(ast.parse(originals[p]))}
+            for f in (f for f in functions if f.path == p):
+                observed = [m.name.split(".", 1)[1] for m in marker_dir.glob(f"{markers[f].name}.*")]
+                refined[f] = f._replace(values=replacement_values(nodes[f.line], observed) or f.values)
+        covered = [refined[f] for f in functions if markers[f].exists()]
+        functions = [refined[f] for f in functions]
         if not covered:
             raise AuditError(
                 "Testler hiçbir fonksiyona ulaşmadı. Test komutu yanlış olabilir ya da testler "

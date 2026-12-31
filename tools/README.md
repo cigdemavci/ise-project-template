@@ -52,7 +52,9 @@ Süre, kabaca fonksiyon sayısı × test süresi kadardır. Çıkış kodu 2, ar
 ## Sınırlar
 
 - **Testleri zararsız olan projelerde kullanın.** Tehlikeli bir işlemi engelleyen fonksiyon da boşaltılır. Testler gerçek veritabanına, dosyalara veya ağa yazıyorsa çalıştırmayın.
-- Yalnızca Python. İç içe fonksiyonlar ayrı denetlenmez.
+- Yalnızca Python. İç içe fonksiyonlar ayrı denetlenmez. Java için aynı yöntemi [Descartes](https://github.com/STAMP-project/pitest-descartes) uygular; JDK 21 ve JUnit 5 ile çalışan sürümler: `pitest-maven` 1.15.8, `descartes` 1.3.4, `pitest-junit5-plugin` 1.2.1.
+- Test dosyaları (`test_*.py`, `*_test.py`, `tests/`) denetlenmez.
+- Tip bilgisi olmayan fonksiyonlarda, testler sırasında dönen değerin tipine göre sahte değer seçilir. Tanınmayan tiplerde (ör. kendi sınıfınız) yalnızca `None` ve `True` denenir; araç burada bir boşluğu kaçırabilir.
 - `.git`, sanal ortamlar, `.env` ve `secrets/` kopyalanmaz; bunlara ihtiyaç duyan testler başarısız olur.
 - Bazen geçip bazen kalan testler sonucu bozar.
 - Linux'ta denendi. macOS'ta denenmedi; Windows'ta çalışmaz.
