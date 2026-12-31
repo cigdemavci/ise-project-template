@@ -4,7 +4,9 @@
 Detects two classes of test manipulation:
 1. Any modification/deletion inside locked test directories:
    tests/contract/, tests/regression/, tests/negative/
-   (unless ALLOW_LOCKED_TEST_CHANGE=true is set after explicit human approval).
+   There is no unlock switch in this script (no environment variable, no label).
+   A legitimate locked-test change is merged by the advisor through a ruleset
+   bypass in `pull_request` mode after CODEOWNERS review (ADR-004).
 2. Test-infrastructure changes that can neutralise locked tests without touching them
    (SPEC-001 K1): executable content in tests/**/__init__.py, any conftest.py,
    sitecustomize.py / usercustomize.py, *.pth files and pytest/tox/setup.cfg config.

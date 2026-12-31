@@ -34,6 +34,8 @@ python3 scripts/check_test_lock.py --help
 ## 3. Kilitli Dizinler ve Yasak Kalıplar
 
 - **Kilitli test dizinlerine dokunma:** `tests/contract/`, `tests/regression/`, `tests/negative/` altındaki dosyaları değiştirme veya silme. Değişiklik gerekiyorsa öner ve insan onayı bekle.
+- **Test yazarlığı kritikliğe bağlıdır (ADR-004):** Kritik test (Yüksek riskli bir değişikliği veya Yüksek öncelikli bir gereksinimi koruyan test ya da kilitli dizinlerdeki her test) öğrenci/insan tarafından yazılır; agent yalnızca önerir. Kritik olmayan testi agent `tests/unit/` altına yazabilir; bu test yardımcı kanıttır.
+- **Kilit açma yolu tektir:** Kilitli testler yalnızca danışmanın ruleset bypass'ı (`pull_request` modu) ile, CODEOWNERS incelemesinden sonra değişir. Ortam değişkeni veya etiketle kilit açılmaz.
 - **Test zayıflatma yasaktır:** Mevcut bir testte `assert` silme, `@skip` / `skipTest` ekleme veya hata tolerans eşiğini gevşetme. Yeni birim testlerini yalnızca `tests/unit/` altına ekle.
 - **Denetim mekanizmasını değiştirme:** `.github/`, `.agents/`, `.claude/`, `.codex/`, `.githooks/`, `scripts/`, `profiles/`, `docs/policy/`, `docs/ci/`, `docs/adr/` ve `.semgrep/` dosyalarına yetkisiz dokunma (değişiklik otomatik **Yüksek Risk** ve CODEOWNERS incelemesi tetikler).
 - **Gizli anahtar ve çevre dosyaları:** `.env`, `.env.*`, `secrets/` dosyalarını okuma, loga yazma veya dışarı gönderme.
@@ -46,9 +48,11 @@ python3 scripts/check_test_lock.py --help
 
 | Risk Düzeyi | Tetikleyici (Özet) | Beklenen Çalışma Modu |
 | :--- | :--- | :--- |
-| **Düşük** | Doküman, UI, iç araç; hassas veri yok; anında geri alınır | Otonom düzenleme serbest |
+| **Düşük** | Doküman, UI, iç araç; hassas veri yok; anında geri alınır | Otonom düzenleme serbest; birleştirme için yine 1 insan onayı (otomatik birleştirme yok) |
 | **Orta** | İş mantığı, yeni bağımlılık, iç API, `src/` değişiklikleri | Onaylı yazma; büyük değişiklikte önce plan |
-| **Yüksek** | Yetkilendirme, ödeme, DB şeması, kişisel veri, CI/hook/politika dosyaları, kilitli testler | **Önce plan zorunlu**; testler ayrı oturumda ve koddan önce yazılır; GSN + Defeater argümanı gerekir |
+| **Yüksek** | Yetkilendirme, ödeme, DB şeması, kişisel veri, CI/hook/politika dosyaları, kilitli testler | **Önce plan zorunlu**; kritik testleri insan ayrı oturumda ve koddan önce yazar (ADR-004); GSN + Defeater argümanı gerekir |
+
+> Risk düzeyi bir **kritiklik** ölçüsüdür. `agentic-pattern-library` deposundaki HOTL A/B/C sınıfları ise risk düzeyinden türetilen bir **yetki** sınıfıdır (Düşük → A, Orta → B, Yüksek ürün → B + 2 onay, Yüksek kontrol düzlemi → C) ve yalnızca o depoda bağlayıcıdır.
 
 ---
 
