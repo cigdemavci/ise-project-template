@@ -1,0 +1,100 @@
+# Aylık Proje Denetim Raporu (SPEC-006)
+# Önceki takvim ayı için kapı, kurulum, köken, sürüklenme, denetim yürütme ve
+# sınıflandırıcı örneklemini tek raporda toplar; issue + Denetim Kaydı + artifact olarak yayınlar.
+
+name: Project Audit Report (Aylık Proje Denetim Raporu)
+
+on:
+  schedule:
+    # Her ayın 2'si 06:23 UTC — 1'indeki aylık örneklem koşusundan sonra
+    - cron: "23 6 2 * *"
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "Dönem başlangıcı (YYYY-MM-DD); boşsa önceki ay"
+        required: false
+      until:
+        description: "Dönem sonu (YYYY-MM-DD, dahil); boşsa önceki ay"
+        required: false
+
+concurrency:
+  group: ise-audit-ledger
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  report:
+    name: Aylık Proje Denetim Raporu
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main        # rapor her zaman main'i ölçer, iş akışı hangi daldan tetiklenirse tetiklensin
+          fetch-depth: 0   # metrik, sürüklenme ve risk yeniden hesaplaması için tüm geçmiş
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build report
+        id: report
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SINCE: ${{ inputs.since }}
+          UNTIL: ${{ inputs.until }}
+        run: |
+          ARGS=(--repo "$GITHUB_REPOSITORY" --out report.md --json-out report.json)
+          [ -n "$SINCE" ] && ARGS+=(--since "$SINCE")
+          [ -n "$UNTIL" ] && ARGS+=(--until "$UNTIL")
+          python3 scripts/project_audit_report.py "${ARGS[@]}"
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          d = json.load(open("report.json", encoding="utf-8"))
+          print(f"title={d['title']}")
+          print(f"ledger_status={d['ledger_status']}")
+          print(f"status={d['overall_status']}")
+          print(f"findings={len(d['findings'])}")
+          PY
+
+      - name: Publish report issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TITLE: ${{ steps.report.outputs.title }}
+        run: python3 scripts/audit_ledger.py upsert-issue --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file report.md
+
+      - name: Upload report artifact
+        if: always() && steps.report.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-audit-report-${{ github.run_id }}
+          path: |
+            report.md
+            report.json
+
+      - name: Record result in audit ledger
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OUTCOME: ${{ steps.report.outcome }}
+          LEDGER_STATUS: ${{ steps.report.outputs.ledger_status }}
+          STATUS: ${{ steps.report.outputs.status }}
+          FINDINGS: ${{ steps.report.outputs.findings }}
+          TITLE: ${{ steps.report.outputs.title }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$OUTCOME" = "success" ]; then
+            echo "$TITLE: genel durum **$STATUS**, $FINDINGS bulgu. Tam rapor aynı başlıklı issue'da." > ledger.md
+            S="$LEDGER_STATUS"
+          else
+            echo "Proje denetim raporu üretilemedi." > ledger.md
+            S=fail
+          fi
+          python3 scripts/audit_ledger.py record --repo "$GITHUB_REPOSITORY" --audit project-report \
+            --status "$S" --summary-file ledger.md --run-url "$RUN_URL"
