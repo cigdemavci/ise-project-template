@@ -13,6 +13,8 @@ This script reads what a read-only token can see and reports:
   warning NO_PR_RULE                 ruleset exists but does not require a pull request
   warning CODEOWNERS_TEMPLATE_DEFAULT CODEOWNERS still points only at the template owner
   warning CODEOWNERS_SINGLE_OWNER    a single code owner (bus factor 1)
+  warning GATE_CHECK_NOT_REQUIRED    a live gate workflow (approval gate, static analysis)
+                                     reports a check the Ruleset does not require (SPEC-001)
   warning BRANCH_UNREADABLE          the API could not be read
 
 Usage (CI):  python3 scripts/check_setup.py --repo "$GITHUB_REPOSITORY" --branch main --json
@@ -30,6 +32,31 @@ import urllib.request
 from typing import Any, Dict, List, Optional
 
 TEMPLATE_DEFAULT_OWNER = "@cigdemavci"
+
+# Gate jobs that become binding only when the Ruleset requires their check name.
+# The setup check expects them only if their workflow is live in this repository,
+# so a project in reusable control-plane mode is not told to require checks it never runs.
+GATE_CHECK_NAMES = (
+    "Risk Düzeyine Göre Onay Kapısı",   # approval-gate.yml (SPEC-001 K6)
+    "Statik Analiz (ruff + semgrep)",   # assurance-gates.yml static-analysis (SPEC-001 K7)
+)
+_JOB_NAME_RE = re.compile(r"^\s+name:\s*(.+?)\s*$")
+
+
+def gate_checks_from_workflows(workflows_dir: str) -> List[str]:
+    """Return the known gate check names that a live workflow in `workflows_dir` defines."""
+    found: List[str] = []
+    if not os.path.isdir(workflows_dir):
+        return found
+    for name in sorted(os.listdir(workflows_dir)):
+        if not name.endswith((".yml", ".yaml")):
+            continue
+        with open(os.path.join(workflows_dir, name), encoding="utf-8") as f:
+            for line in f:
+                m = _JOB_NAME_RE.match(line)
+                if m and m.group(1).strip("'\"") in GATE_CHECK_NAMES and m.group(1).strip("'\"") not in found:
+                    found.append(m.group(1).strip("'\""))
+    return [c for c in GATE_CHECK_NAMES if c in found]
 
 
 def _finding(level: str, code: str, message: str) -> Dict[str, str]:
@@ -54,6 +81,7 @@ def evaluate(
     rules: Optional[List[Dict[str, Any]]],
     codeowners: Optional[str],
     repo_owner: str,
+    expected_checks: Optional[List[str]] = None,
 ) -> List[Dict[str, str]]:
     findings: List[Dict[str, str]] = []
     rule_types = {str(r.get("type", "")) for r in (rules or [])}
@@ -90,6 +118,13 @@ def evaluate(
                 if all_contexts and expected_ctx not in all_contexts:
                     findings.append(_finding("warning", "MISSING_BINDING_CI_CHECK",
                                              f"Zorunlu durum kontrolleri arasında `{expected_ctx}` görünmüyor."))
+                unrequired = [c for c in (expected_checks or []) if c not in all_contexts]
+                if unrequired:
+                    names = ", ".join(f"`{c}`" for c in unrequired)
+                    findings.append(_finding("warning", "GATE_CHECK_NOT_REQUIRED",
+                                             f"Depoda çalışan kapı kontrolleri Ruleset'te zorunlu değil: {names}. "
+                                             "Kırmızı olsalar da birleştirme engellenmez (SPEC-001 K6/K7); "
+                                             "Settings → Rules → Rulesets → Require status checks."))
             if "pull_request" not in rule_types:
                 if classic:
                     findings.append(_finding("warning", "PR_REVIEW_UNVERIFIED",
@@ -152,6 +187,8 @@ def main() -> int:
     parser.add_argument("--repo", required=True, help="owner/name")
     parser.add_argument("--branch", default="main")
     parser.add_argument("--codeowners", default=".github/CODEOWNERS")
+    parser.add_argument("--workflows", default=".github/workflows",
+                        help="Live workflow directory; known gate checks found here are expected to be required")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--strict", action="store_true", help="Exit 1 when any error is found.")
     args = parser.parse_args()
@@ -167,7 +204,8 @@ def main() -> int:
         with open(args.codeowners, encoding="utf-8") as f:
             codeowners = f.read()
 
-    findings = evaluate(branch if isinstance(branch, dict) else None, rules, codeowners, args.repo.split("/", 1)[0])
+    findings = evaluate(branch if isinstance(branch, dict) else None, rules, codeowners, args.repo.split("/", 1)[0],
+                        expected_checks=gate_checks_from_workflows(args.workflows))
     if args.json:
         print(json.dumps({"repo": args.repo, "branch": args.branch, "findings": findings,
                           "has_errors": has_errors(findings)}, ensure_ascii=False, indent=2))
