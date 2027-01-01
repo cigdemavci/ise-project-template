@@ -131,7 +131,14 @@ jobs:
           # 4) Dependency allowlist & anti-slopsquatting
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "## Bağımlılık İzin Listesi & Anti-Slopsquatting" >> "$GITHUB_STEP_SUMMARY"
-          if ! python3 "$CP_SCRIPTS/check_dependencies.py" --base "$BASE_SHA" --head "$HEAD_SHA" --check-pypi 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+          # >>> ise-base-allowlist (SPEC-008: izin listesi PR'dan değil base commit'ten okunur)
+          BASE_ALLOWLIST="${RUNNER_TEMP:-/tmp}/ise-base-allowed-packages.txt"
+          if ! git show "$BASE_SHA:.github/allowed-packages.txt" > "$BASE_ALLOWLIST" 2>/dev/null; then
+            : > "$BASE_ALLOWLIST"
+            echo "Not: base commit'te .github/allowed-packages.txt yok; boş izin listesi kullanılıyor (her yeni paket ihlaldir)." | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          fi
+          # <<< ise-base-allowlist
+          if ! python3 "$CP_SCRIPTS/check_dependencies.py" --base "$BASE_SHA" --head "$HEAD_SHA" --check-pypi --allowlist "$BASE_ALLOWLIST" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
             FAILED=1
           fi
 
