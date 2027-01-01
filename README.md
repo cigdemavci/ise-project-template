@@ -52,9 +52,9 @@ Bu şablon depo, laboratuvar altındaki tüm öğrenci ve araştırma projeleri 
    - **Not (Beyan, İmza ve Geçiş Süreci — v3.4):** `D1` (`check_test_lock.py`), `D2` (`run_diff_mutation.py` + `docs/adr/ADR-001-mutation-threshold.md` + `docs/policy/excluded-mutants.md`), `D3` (`check_commit_order.py`) ve `D4` (`verify_provenance_trailer.py`) deterministik kontrol edilir. `.githooks/prepare-commit-msg` (ortam değişkenli trailer) ve imzasız CI kontrolü **ilk 30 gün için geçiş çözümüdür** (geliştirici beyanıdır); tam kriptografik köken kanıtı için Sigstore `gitsign` kurup CI'da `--require-signed` etkinleştirin. Ayrıca kriptografik imza **kaydı kimin attığını ve sonradan değişmediğini kanıtlar, içindeki beyanın doğruluğunu kanıtlamaz** (harness güvenilirliği ve insan/CODEOWNERS incelemesi esastır).
 4. **Yerel testleri ve kurulum testini çalıştırın:**
    ```bash
-   python3 -m unittest discover -s tests -v   # 118/118 OK
+   python3 -m unittest discover -s tests -v   # gerçek sayı ve sonuç revision ile kaydedilir
    ```
-   Ardından `docs/setup-smoke-test.md` içindeki 5 adımlı doğrulamayı yapın.
+   Ardından [`docs/setup-smoke-test.md`](docs/setup-smoke-test.md) içindeki 5 adımlı doğrulamayı yapın. Sabit test sayısı beklemeyin; şablon SHA, proje HEAD, Python sürümü, gerçek test sayısı ve çıkış kodunu [kanonik kurulum kılavuzu](docs/adoption-guide.md) uyarınca kaydedin. `org-ruleset-main.json` tek kontrol listeliyorsa üç zorunlu kontrolün uygulandığını varsaymayın (TC-002); eksik korumayı danışman doğrulamalıdır.
 5. **2–3. Hafta & Araştırma Komutları:**
    ```bash
    # İsteğe bağlı git köken trailer hook'unu etkinleştir
