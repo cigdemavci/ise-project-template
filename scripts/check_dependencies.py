@@ -190,12 +190,55 @@ def pypi_first_release(package: str, timeout: float = 10.0) -> Optional[_dt.date
     return _dt.date.fromisoformat(min(stamps)[:10]) if stamps else None
 
 
+TRIAL_WORKFLOW_PATH = ".github/workflows/package-trial.yml"
+TRIAL_RUN_PREFIX = "Paket denemesi: "
+_TRIAL_LINE_RE = re.compile(r"^\s*Package-Trial:\s*(\S+)\s+(\S+)\s*$", re.MULTILINE)
+_RUN_URL_RE = re.compile(r"^https://github\.com/([^/\s]+/[^/\s]+)/actions/runs/(\d+)(?:/attempts/\d+)?/?$")
+
+
+def parse_trial_evidence(body: str) -> Dict[str, str]:
+    """`Package-Trial: <package> <run-url>` lines from a PR body, keyed by canonical package name."""
+    return {canonicalize_pkg(m.group(1)): m.group(2) for m in _TRIAL_LINE_RE.finditer(body or "")}
+
+
+def github_run_fetcher(token: str, api: str = "https://api.github.com") -> Callable[[str, str], dict]:
+    def fetch(repo: str, run_id: str) -> dict:
+        req = urllib.request.Request(f"{api}/repos/{repo}/actions/runs/{run_id}", headers={
+            "Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+            "User-Agent": "ise-assurance-gate/1.0"})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    return fetch
+
+
+def verify_trial_run(url: str, package: str, repo: str, fetch_run: Callable[[str, str], dict]) -> Tuple[bool, str]:
+    """A trial counts only if it is a successful package-trial.yml run in this repo for this package."""
+    m = _RUN_URL_RE.match(url or "")
+    if not m or m.group(1).lower() != repo.lower():
+        return False, f"deneme bağlantısı bu deponun bir Actions run'ı değil: {url}"
+    try:
+        run = fetch_run(repo, m.group(2))
+    except Exception as exc:  # noqa: BLE001 — fail closed: an unverifiable trial is no evidence
+        return False, f"deneme run'ı doğrulanamadı ({exc})"
+    if run.get("path", "").split("@", 1)[0] != TRIAL_WORKFLOW_PATH:
+        return False, f"run `{TRIAL_WORKFLOW_PATH}` iş akışına ait değil"
+    if (run.get("repository") or {}).get("full_name", "").lower() != repo.lower():
+        return False, "run başka bir depoya ait"
+    if run.get("conclusion") != "success":
+        return False, f"deneme run'ı başarıyla bitmemiş ({run.get('conclusion')})"
+    title = run.get("display_title") or run.get("name") or ""
+    if not title.startswith(TRIAL_RUN_PREFIX) or canonicalize_pkg(title[len(TRIAL_RUN_PREFIX):].split()[0] if title[len(TRIAL_RUN_PREFIX):].split() else "") != package:
+        return False, f"run başka bir paket için koşmuş: `{title}`"
+    return True, url
+
+
 def evaluate_allowlist_additions(
     names: Sequence[str],
     exists: Callable[[str], Tuple[bool, str]],
     first_release: Callable[[str], Optional[_dt.date]],
     today: Optional[_dt.date] = None,
     young_days: int = YOUNG_PACKAGE_DAYS,
+    trial_verified: Optional[Callable[[str], Tuple[bool, str]]] = None,
 ) -> Tuple[List[str], List[str]]:
     today = today or _dt.datetime.now(_dt.timezone.utc).date()
     violations: List[str] = []
@@ -208,6 +251,15 @@ def evaluate_allowlist_additions(
         first = first_release(name)
         if first is None:
             notes.append(f"'{name}': PyPI'da var; ilk yükleme tarihi okunamadı.")
+        elif (today - first).days < young_days and trial_verified is not None:
+            ok, detail = trial_verified(name)
+            if ok:
+                notes.append(f"[YENİ PAKET] '{name}': ilk yükleme {first.isoformat()}; deneme raporu doğrulandı: {detail}")
+            else:
+                violations.append(
+                    f"[YENİ PAKET · DENEME YOK] '{name}': ilk yükleme {first.isoformat()} ({(today - first).days} gün önce). "
+                    f"{young_days} günden yeni paketler için önce `package-trial.yml` çalıştırılmalı ve PR açıklamasına "
+                    f"`Package-Trial: {name} <run-url>` eklenmeli. Sorun: {detail}")
         elif (today - first).days < young_days:
             notes.append(f"[YENİ PAKET] '{name}': ilk yükleme {first.isoformat()} ({(today - first).days} gün önce). "
                          "Yeni kaydedilmiş adlar slopsquatting için tipiktir; yayıncıyı ve depoyu elle doğrulayın.")
@@ -272,6 +324,9 @@ def main() -> int:
     parser.add_argument("--allowlist", default=".github/allowed-packages.txt")
     parser.add_argument("--check-pypi", action="store_true", help="Also verify package existence on PyPI.")
     parser.add_argument("--cwd", default=None)
+    parser.add_argument("--pr-body-env", default=None,
+                        help="Env var holding the PR body; enables the trial-evidence requirement for young packages (SPEC-007 D7).")
+    parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
     args = parser.parse_args()
 
     diff_text = subprocess.check_output(
@@ -293,7 +348,22 @@ def main() -> int:
     notes: List[str] = []
     if allowlist_added:
         if args.check_pypi:
-            v, notes = evaluate_allowlist_additions(allowlist_added, verify_pypi_exists, pypi_first_release)
+            trial_verified = None
+            if args.pr_body_env is not None:
+                evidence = parse_trial_evidence(os.environ.get(args.pr_body_env, ""))
+                token = os.environ.get("GITHUB_TOKEN", "")
+
+                def fetch_run(repo: str, run_id: str) -> dict:
+                    if not token:
+                        raise RuntimeError("GITHUB_TOKEN yok")
+                    return github_run_fetcher(token)(repo, run_id)
+
+                def trial_verified(name: str) -> Tuple[bool, str]:
+                    if name not in evidence:
+                        return False, "PR açıklamasında Package-Trial satırı yok"
+                    return verify_trial_run(evidence[name], name, args.repo, fetch_run)
+            v, notes = evaluate_allowlist_additions(allowlist_added, verify_pypi_exists, pypi_first_release,
+                                                    trial_verified=trial_verified)
             violations += v
         else:
             notes = [f"İzin listesine eklenen {len(allowlist_added)} ad `--check-pypi` olmadan doğrulanmadı: "

@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # SPEC-007 D7: package-trial run'larını doğrulamak için
 
 env:
   # SPEC-001 K8 — geçiş süresi bitince lab sorumlusu "true" yapar.
@@ -105,7 +106,10 @@ jobs:
 
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "## Bağımlılık İzin Listesi & Anti-Slopsquatting" >> "$GITHUB_STEP_SUMMARY"
-          if ! python3 "$TS/check_dependencies.py" --base "$BASE_SHA" --head "$HEAD_SHA" --check-pypi --allowlist "$TRUSTED/.github/allowed-packages.txt" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
+          DEP_ARGS=(--base "$BASE_SHA" --head "$HEAD_SHA" --check-pypi --allowlist "$TRUSTED/.github/allowed-packages.txt")
+          # SPEC-007 D7: young packages need a verified package-trial run (only once the base script supports it)
+          if has_flag check_dependencies.py --pr-body-env; then DEP_ARGS+=(--pr-body-env PR_BODY); fi
+          if ! python3 "$TS/check_dependencies.py" "${DEP_ARGS[@]}" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; then
             FAILED=1
           fi
 
