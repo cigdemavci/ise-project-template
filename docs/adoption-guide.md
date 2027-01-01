@@ -8,6 +8,10 @@ Bu belge, `cigdemavci/ise-project-template` güvence altyapısının yeni bir ö
 
 ## 1. Tek Seferlik Kurulum (Proje Sorumlusu — 2 Dakika)
 
+Bu bölüm TR/EN öğrenci onboarding belgeleri için kanonik kurulum kaynağıdır. Kullandığınız şablon revision'ındaki kılavuzu esas alın. Yeni `Use this template` projeleri `.github/workflows/assurance-gates.yml` dosyasını hazır devralır; mevcut olması Actions'ın etkinleştiğini veya merge korumasının uygulandığını tek başına kanıtlamaz. Eski/elle oluşturulmuş projelerde dosya eksikse veya mod değişecekse bootstrap ile kurun. `--mode standalone` yerel workflow'u, `--mode reusable` merkezi workflow çağırıcısını kurar. Önce `--dry-run` ve diff incelemesi yapın; mevcut proje korumalıysa değişiklikleri PR ile gönderin.
+
+**EN — canonical setup:** New template projects inherit the workflow. Verify its presence and Actions settings; only install/replace it when missing or deliberately changing modes. Run bootstrap with `--dry-run` first, configure eligible CODEOWNERS and review policy, then verify all required checks and branch protection. Use a PR for protected branches. Do not mistake a workflow file or a passing check for enforced protection.
+
 ### Seçenek A (Önerilen): `scripts/bootstrap.sh` ile Tek Komut Kurulum
 
 ```bash
@@ -25,7 +29,7 @@ cd <proje-adi>
 # 4) Main dalına gönderin (token'da workflow izni yoksa önce: gh auth refresh -s workflow):
 git add .github/workflows/ .github/CODEOWNERS
 git commit -m "chore(ci): enable binding assurance gates and CODEOWNERS"
-git push origin main
+git push origin main  # yalnızca henüz koruması kurulmamış yeni repo; aksi halde PR kullanın
 
 # 5) GitHub Ruleset'i otomatik uygulayın (veya Organization Ruleset kullanın — bkz. Bölüm 6):
 ./scripts/bootstrap.sh --apply-ruleset --skip-tests
@@ -36,14 +40,20 @@ git push origin main
 | Adım | Ne Yapılır | Yapılmazsa Ne Olur? |
 | :---: | :--- | :--- |
 | **1** | **"Use this template"** ile yeni depo açılır | — |
-| **2** | `docs/ci/assurance-gates.yml` (veya kontrol düzlemi için `docs/ci/caller-assurance-gates.yml`) `.github/workflows/assurance-gates.yml` olarak kopyalanır | **Hiçbir CI kapısı çalışmaz.** Şablonda workflow'lar bilerek `docs/ci/` altında tutulur. |
+| **2** | Şablondan devralınan `.github/workflows/assurance-gates.yml` varlığını kontrol edin. Eksikse/planlı mod değişiminde `docs/ci/assurance-gates.yml` (standalone) veya `docs/ci/caller-assurance-gates.yml` (reusable) kaynağından kurun. | İş akışı yoksa veya Actions devre dışıysa CI çalışmaz. |
 | **3** | `.github/CODEOWNERS` içindeki kullanıcı adları bu repoda yazma yetkisi olan sorumlu/danışmanla güncellenir | Kritik dosyalara (`scripts/`, `tests/contract/`, `.github/`, `profiles/`) onay verecek Code Owner bulunmaz. |
-| **4** | `main` için **Ruleset / Branch Protection** açılır (`docs/ci/org-ruleset-main.json`): PR zorunlu, Code Owners onayı zorunlu, `Deterministik CI, Risk Sınıflandırma ve Test Kilidi` zorunlu | CI kırmızı olsa bile merge yapılabilir. **CI'ı bağlayıcı yapan adım budur.** |
+| **4** | `main` için **Ruleset / Branch Protection** açılır (`docs/ci/org-ruleset-main.json`): PR zorunlu, Code Owners onayı zorunlu, `Deterministik CI, Risk Sınıflandırma ve Test Kilidi`, `Risk Düzeyine Göre Onay Kapısı`, `Statik Analiz (ruff + semgrep)` zorunlu (standalone için README/SPEC-001 hedefi; reusable modda gerçek check adlarını/bağlamını ayrıca doğrulayın) | CI kırmızı olsa bile merge yapılabilir. **CI'ı bağlayıcı yapan adım budur.** |
 | **5** | Ruleset **bypass** listesine **yalnızca danışman / depo sorumlusu** eklenir | Gereksinim değiştiğinde kilitli testi meşru yoldan güncellemenin kontrollü yolu kalmaz. |
 | **6** | *(İsteğe bağlı)* `cross-family-critic.yml` ve `scheduled-audits.yml` dosyaları da `.github/workflows/` altına kopyalanır | Farklı model ailesi eleştirmeni (`Sn4`) ve haftalık/aylık sürüklenme/sınıflandırıcı denetimleri çalışmaz. |
 | **7** | `python3 -m unittest discover -s tests -v` ve `docs/setup-smoke-test.md` içindeki 5 adımlı doğrulama çalıştırılır | Yerel hook'ların ve CI kilidinin bu makinede gerçekten çalıştığı doğrulanmamış olur. |
 
 ---
+
+### Revision-aware verification / Revizyon bazlı doğrulama
+
+- Kaynak şablon SHA'sını, proje `git rev-parse HEAD` çıktısını, `python3 --version`, `python3 -m unittest discover -s tests -v` çıktısını (gerçek test sayısı, hata/başarı ve exit code) kaydedin. Test sayısı sürüme bağlıdır; sabit bir sayı kabul kriteri değildir. Başarısız veya sıfır test kabul edilmez; atlanan testleri gerekçelendirin.
+- [Smoke test](setup-smoke-test.md) adımlarını geçici projede çalıştırın; Actions ve gerçek required-check adlarını PR üzerinde kontrol edin. `org-ruleset-main.json` mevcut durumda yalnız deterministik kontrolü listeliyorsa bu üç kontrolün uygulandığını varsaymayın (TC-002 açık); onaylı ek koruma ve negatif merge deneyi gerekir. Ajan bypass kullanmaz; eksik korumada merge bekler.
+- EN: Record template SHA, project HEAD, Python version, actual nonzero test count, exit code, skips and smoke-test evidence; verify effective branch protection for the chosen mode. No fixed test count, no unverified check/merge claim.
 
 ## 2. Her Geliştiricinin Bilgisayarında Tek Seferlik Kurulum
 
