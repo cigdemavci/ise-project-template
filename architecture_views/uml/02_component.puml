@@ -1,0 +1,25 @@
+@startuml
+title ise-project-template - candidate logical view
+actor "ProjectOwner" as U
+package "Workflow execution boundary" {
+component "WorkflowTrigger" as A
+component "TemplateValidator" as G
+component "ScaffoldGenerator" as E
+component "versioned bootstrap and configuration templates" as M
+component "separate candidate/verification contexts plus approval policy" as X
+component "GeneratedScaffold" as O
+component "revision-bound evidence artifact and immutable gate" as T
+component "GenerationManifest" as R
+}
+U --> A
+A --> G
+G --> E : admitted
+G --> O : reject or unknown
+E --> M
+E --> X
+M --> O
+X --> O
+O --> T
+T --> R
+O --> U
+@enduml

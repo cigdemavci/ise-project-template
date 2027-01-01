@@ -1,0 +1,27 @@
+@startuml
+title ise-project-template - candidate logical view
+actor "ProjectOwner" as U
+participant "WorkflowTrigger" as A
+participant "TemplateValidator" as G
+participant "ScaffoldGenerator" as E
+participant "GenerationManifest" as R
+U -> A : submit ProjectParameters
+A -> G : validate scope and constraints
+alt invalid or unknown
+G --> A : reject with reason
+A -> R : record rejected outcome
+A --> U : error or review required
+else admitted
+G --> A : admissible input
+A -> E : generateScaffold(input)
+E -> E : versioned bootstrap and configuration templates
+E -> E : separate candidate/verification contexts plus approval policy
+E --> A : GeneratedScaffold and rationale
+opt proposed external action
+A --> U : request human authorization
+U --> A : decision or no authorization
+end
+A -> R : record outcome and source refs
+A --> U : result or blocked status
+end
+@enduml

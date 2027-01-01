@@ -1,0 +1,23 @@
+@startuml
+title ise-project-template - candidate logical view
+start
+:Receive ProjectParameters;
+:TemplateValidator validates requirements;
+if (Admissible and sufficient?) then (yes)
+  :generateScaffold;
+  if (Output satisfies constraints?) then (yes)
+    :Collect revision-bound CI evidence without letting a local hook substitute binding controls;
+    if (External action approved or read-only?) then (yes)
+      :Return result;
+    else (no)
+      :Block action;
+    endif
+  else (no or unknown)
+    :Reject or request evidence;
+  endif
+else (no or unknown)
+  :Reject or request evidence;
+endif
+:Record reason in GenerationManifest;
+stop
+@enduml

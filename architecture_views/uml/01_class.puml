@@ -1,0 +1,34 @@
+@startuml
+title ise-project-template - candidate logical view
+class ProjectParameters {
++String scope
++String revision
+}
+class ProjectBaseline {
++String identity
+}
+class WorkflowTrigger {
++submit(input)
+}
+class TemplateValidator {
++validate(input)
+}
+class ScaffoldGenerator {
++generateScaffold(input)
+}
+class GeneratedScaffold {
++String status
++String rationale
+}
+class GenerationManifest {
++String sourceRef
++String runRef
+}
+WorkflowTrigger ..> ProjectParameters : accepts
+WorkflowTrigger --> TemplateValidator : checks
+WorkflowTrigger --> ScaffoldGenerator : invokes after admission
+ScaffoldGenerator ..> ProjectBaseline : operates on
+ScaffoldGenerator ..> GeneratedScaffold : produces
+GeneratedScaffold --> GenerationManifest : references
+TemplateValidator ..> GenerationManifest : rejection evidence
+@enduml

@@ -1,0 +1,18 @@
+@startuml
+title ise-project-template - candidate logical view
+left to right direction
+rectangle "ProjectOwner" as U
+rectangle "Workflow execution boundary" {
+  usecase "1. Validate and normalize" as P1
+  usecase "2. generateScaffold" as P2
+  usecase "3. Compose result" as P3
+  database "GenerationManifest (logical)" as D
+}
+U --> P1 : ProjectParameters
+P1 --> P2 : admitted ProjectParameters
+P1 --> P3 : invalid or missing evidence
+P2 --> P3 : ProjectBaseline state
+P2 --> D : decision inputs and version
+P3 --> D : outcome and rationale
+P3 --> U : GeneratedScaffold or error
+@enduml
