@@ -1,0 +1,58 @@
+# SPEC-007 D7 — Paket deneme alanı (karantina).
+# Yeni bir PyPI paketi izin listesine eklenmeden önce burada, projeden yalıtılmış olarak denenir.
+# İşin hiçbir GitHub yetkisi yoktur ve gizli anahtar kullanmaz; paket kodu yalnız bu atılacak runner'da çalışır.
+# Rapor bulguları listeler, paketin güvenli olduğunu kanıtlamaz. Karar izin listesi PR'ının insan incelemesindedir.
+name: Paket Deneme Alanı
+
+run-name: "Paket denemesi: ${{ inputs.package }} ${{ inputs.version }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: "PyPI paket adı"
+        required: true
+        type: string
+      version:
+        description: "Sürüm (boş: en son sürüm)"
+        required: false
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  trial:
+    name: Paket Denemesi
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Paketi incele, izole kur ve raporla
+        env:
+          PKG: ${{ inputs.package }}
+          VER: ${{ inputs.version }}
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/trial"
+          python3 -I scripts/package_trial.py --package "$PKG" --version "$VER" \
+            --out "$RUNNER_TEMP/trial/report.md" --json-out "$RUNNER_TEMP/trial/report.json"
+          cat "$RUNNER_TEMP/trial/report.md" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo ""
+            echo "İzin listesi PR'ının açıklamasına şu satırı ekleyin:"
+            echo ""
+            echo "    Package-Trial: $PKG $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: package-trial-report
+          path: ${{ runner.temp }}/trial/
+          retention-days: 90
