@@ -1,0 +1,24 @@
+name: Documentation advisory
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Run offline documentation fixtures
+        run: python3 -I tests/unit/test_doc_audit.py
+      - name: Compare selected documents
+        if: always()
+        run: python3 -I tools/doc_audit.py
+      - name: Flag an incomplete check
+        if: failure()
+        run: echo "::warning::Incomplete documentation check. Inspect the job before using its results."

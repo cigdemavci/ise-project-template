@@ -1,0 +1,12 @@
+{
+  "required": [
+    "README.md",
+    "docs/adoption-guide.md",
+    "docs/setup-smoke-test.md"
+  ],
+  "docs": [
+    "README.md",
+    "docs/adoption-guide.md",
+    "docs/setup-smoke-test.md"
+  ]
+}

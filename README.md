@@ -6,10 +6,10 @@ Bu şablon depo, laboratuvar altındaki tüm öğrenci ve araştırma projeleri 
 
 > **Temel İlke:** Projeler bilimsel olarak bağımsız, teknolojik ve metodolojik olarak birbirini tamamlayıcıdır. **Yerel kontrol hızlıdır; bağlayıcı karar CI'dadır.**
 
-> ✅ **Canlı CI & Kontrol Düzlemi Aktif:** `.github/workflows/assurance-gates.yml` ve merkezi kontrol düzlemi `.github/workflows/reusable-assurance-gates.yml` (`@v1`) bu şablon deposunda doğrudan etkindir; *"Use this template"* ile açılan yeni projeler CI iş akışını hazır devralır.  
+> **CI dosyaları** · Yeni bir şablon projesi `.github/workflows/assurance-gates.yml` dosyasını devralır. Actions etkinliğini ve çalıştırılan kontrolleri ilk PR üzerinde doğrulayın.
 > ⚠️ **Yeni Projede Zorunlu İlk 2 Adım:**
 > 1. **CODEOWNERS'ı Güncelle:** `.github/CODEOWNERS` içindeki `@cigdemavci` kullanıcısını kendi deponuzda **yazma/yönetici yetkisine sahip** danışman/sorumlu GitHub kullanıcı ad(lar)ıyla güncelleyin (tek komut: `./scripts/bootstrap.sh --owner "@danisman @lider"`).
-> 2. **Ruleset / Branch Protection'ı Aç:** `main` dalı için `docs/ci/org-ruleset-main.json` kural setini uygulayın (`./scripts/bootstrap.sh --apply-ruleset` veya Organization Rulesets); aksi halde CI kırmızı olsa bile merge engellenmez.
+> 2. **Dal korumasını doğrulayın.** [Seçilen modun kontrollerini](docs/adoption-guide.md#zorunlu-kontroller) `main` kurallarıyla eşleştirin. Örnek JSON yalnızca deterministik kontrolü zorunlu kılar.
 
 ---
 
@@ -43,7 +43,7 @@ Bu şablon depo, laboratuvar altındaki tüm öğrenci ve araştırma projeleri 
    ./scripts/bootstrap.sh --owner "@cigdemavci @takim-lideri" --with-optional-workflows
    ```
    *(Kontrol düzlemi ayrımı için `--mode reusable` kullanabilirsiniz.)*
-3. **GitHub Branch Protection / Ruleset ayarını açın** (`main` dalı için — tek komutla `./scripts/bootstrap.sh --apply-ruleset` veya Organizasyon düzeyinde `docs/ci/org-ruleset-main.json`):
+3. **`main` için hedef kuralları doğrulayın.** `./scripts/bootstrap.sh --apply-ruleset` paketli JSON dosyasını uygular. [SPEC-001](docs/specs/SPEC-001-assurance-gate-hardening.md) kapsamındaki üç standalone kontrol için depo sorumlusu aşağıdaki hedefleri ayrıca denetlemelidir.
    - *Require a pull request before merging*
    - *Require review from Code Owners* (`CODEOWNERS` tek başına bağlayıcı değildir)
    - *Require status checks to pass* → `Deterministik CI, Risk Sınıflandırma ve Test Kilidi`, `Risk Düzeyine Göre Onay Kapısı`, `Statik Analiz (ruff + semgrep)` (SPEC-001 K6/K7)

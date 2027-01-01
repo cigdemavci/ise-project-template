@@ -2,7 +2,7 @@
 
 Bu belge, `cigdemavci/ise-project-template` güvence altyapısının yeni bir öğrenci veya araştırma projesinde **sıfır sessiz açık** bırakmadan nasıl kurulacağını, günlük geliştirmede nasıl kullanılacağını ve çoklu proje / laboratuvar ölçeğinde **kontrol düzlemi ayrımı (Reusable Workflow + Organization Ruleset)** ile nasıl yönetileceğini özetler.
 
-> **Temel ilke:** Yerel araç hook'ları **hız ve erken uyarı** içindir; atlanabilirler. **Bağlayıcı karar her zaman CI'dadır** ve *"doğrulayıcı, doğruladığı değişiklikten gelmez."* (Bkz. [`docs/architecture/agent-sdlc-framework.md`](architecture/agent-sdlc-framework.md))
+> **Birleştirme kararı** · Yerel kontroller erken uyarı verir. GitHub yalnızca etkin korumanın zorunlu kıldığı kontrolleri birleştirme koşulu olarak uygular. [Kontrol tablosunu](#zorunlu-kontroller) kurulumdan önce gözden geçirin.
 
 ---
 
@@ -32,6 +32,8 @@ git push origin main
 ```
 
 ### Seçenek B: Elle Kurulum Kontrol Tablosu
+
+Örnek JSON dosyasının kapsadığı ilk kontrolü kurduktan sonra [üç hedefi ayrı ayrı doğrulayın](#zorunlu-kontroller).
 
 | Adım | Ne Yapılır | Yapılmazsa Ne Olur? |
 | :---: | :--- | :--- |
@@ -113,19 +115,41 @@ Bunu önlemek ve *"doğrulayıcı, doğruladığı değişiklikten gelmez"* mima
 
 ---
 
+## Zorunlu kontroller
+
+[SPEC-001](specs/SPEC-001-assurance-gate-hardening.md) için amaç, standart kurulumda (standalone) üç kontrolün de birleşmeyi korumasıdır. Aşağıdaki karşılaştırma 1 Ocak 2027 tarihinde şablonun `34f3c3c` sürümüne ve [etkin kural kaydına](https://github.com/cigdemavci/ise-project-template/rules/28847935) göre yapılmıştır. Yeni projenin kuralları farklı olabilir.
+
+| Standalone kontrol adı | Hedef | [Paketli kural dosyası](ci/org-ruleset-main.json) | Şablonun etkin `main` kuralı |
+|---|---|---|---|
+| `Deterministik CI, Risk Sınıflandırma ve Test Kilidi` | Zorunlu | Zorunlu | Zorunlu |
+| `Risk Düzeyine Göre Onay Kapısı` | Zorunlu | Listelenmiyor | Listelenmiyor |
+| `Statik Analiz (ruff + semgrep)` | Zorunlu | Listelenmiyor | Listelenmiyor |
+
+**Kontrol adımları**
+
+1. Bir deneme PR'ında çalışan kontrollerin tam adlarını kaydedin. [Onay kapısını](../.github/workflows/approval-gate.yml) ve statik analizi ayrı ayrı kontrol edin. Reusable modda çağıran işin ön eki veya farklı bir iş listesi olabilir.
+2. Depo sorumlusu, hedef dal için etkin Rulesets ve klasik Branch Protection kayıtlarını birlikte inceler. PR ve CODEOWNERS onayını ayrıca doğrular. [Kurulum betiğinin](../scripts/check_setup.py) kontrol adı uyarısı bu sürümde yalnızca ilk adı denetler.
+3. Tarihi, proje sürümünü, PR'ı, her kontrolün zorunluluk durumunu ve inceleyeni kaydedin. Erişilemeyen ayara “doğrulanamadı” yazın. Yetkili bir deneme projesinde eksik veya başarısız bir zorunlu kontrolün birleştirmeyi engellediğini gözlemleyin. Deneme PR'ını birleştirmeyin.
+
+**Sonuç** · [PR #46’nın incelenen sürümünde](https://github.com/cigdemavci/ise-project-template/commit/6939b447d25b68f2e179f1a288e6b4a9c96cdd87/checks) üç ad da görülüyor. Etkin kural yalnızca ilkini listeliyor. Bu incelemede kural değişmedi ve olumsuz birleştirme deneyi yapılmadı. Eksik iki kontrol, depo sahibinin kararı ve tekrar doğrulama bekliyor.
+
+**English** · The standalone target requires all three checks above. The sample JSON and the template’s observed main ruleset required only the first on 1 January 2027. Match the actual PR check names to the effective protections on your branch, especially in reusable mode. Record unverifiable settings separately. A repository owner must review any gap and verify blocking behaviour in a disposable project.
+
+---
+
 ## 6. Öğrenci Repolarında Kural Kapatmayı Önleme: GitHub Organization Ruleset
 
 Öğrenci kendi kişisel hesabında açtığı repoda **Admin** olduğu için Branch Protection / Ruleset'i tek tıkla kapatabilir. Ders ve araştırma projelerinde kesin bağlayıcılık için:
 
 1. Projeleri kişisel hesaplar yerine bir **GitHub Organization** (ör. `tobb-etu-ise-lab`) altında açın.
 2. Öğrencilere `Write` (veya `Maintain`) rolü verin; `Admin` / `Organization Owner` yetkisi yalnızca ders/lab sorumlusunda kalsın.
-3. [`docs/ci/org-ruleset-main.json`](ci/org-ruleset-main.json) kural setini **Organization düzeyinde** (`Settings → Rules → Rulesets` veya `gh api -X POST orgs/<ORG>/rulesets --input docs/ci/org-ruleset-main.json`) tek seferde tanımlayın. Bu kural organizasyondaki tüm projelerin `main` dalına otomatik uygulanır ve öğrenciler tarafından kapatılamaz.
+3. [Kural dosyasını](ci/org-ruleset-main.json) başlangıç örneği olarak inceleyin. Kuruluş yöneticisi hedef depoları, dal desenlerini, istisna yetkilerini ve zorunlu kontrol adlarını doğrulayıp onaylı kuralları uygular. Her projenin `main` dalını ayrıca kontrol edin.
 
 ---
 
 ## 7. Şablon Deposunun Kendisinde Canlı CI & Kontrol Düzlemi (`@v1`)
 
-`ise-project-template` deposunda şu anda hem kendi PR'larını denetleyen **`.github/workflows/assurance-gates.yml`** hem de diğer projelerin çağırabileceği **`.github/workflows/reusable-assurance-gates.yml` (`@v1`)** canlı olarak etkindir ve `main` dalı Ruleset ile korunmaktadır.
+Şablonda [standalone iş akışı](../.github/workflows/assurance-gates.yml) ve [yeniden kullanılabilen iş akışı](../.github/workflows/reusable-assurance-gates.yml) bulunur. Hedef projede çalışan sürümü ve geçerli kuralları ayrıca doğrulayın.
 
 Yeni bir kontrol düzlemi sürümü (ör. `v2`) yayımlarken veya farklı bir `ise-gates` kontrol düzlemi reposuna taşırken aynı iş akışını etkinleştirmek için:
 
