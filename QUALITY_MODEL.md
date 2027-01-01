@@ -32,3 +32,7 @@ All rows are mandatory proposed acceptance criteria unless the owner and indepen
 - [README.md](README.md)
 - [src/example_module.py](src/example_module.py)
 - [tests/contract/test_contract_example.py](tests/contract/test_contract_example.py)
+
+## Quality-driven architecture decision chain
+
+The project-specific [quality-driven architecture decision matrix](QUALITY_DRIVEN_ARCHITECTURE.md) extends this quality model using the six-step chain from the supplied note: quality factor, criterion, proposed target, architectural mechanism, style and pattern. Its seven factor chains and QA-01–03 mappings are draft architectural decisions, not verified implementation. Existing quality acceptance criteria remain authoritative; benchmark workload and proposed thresholds require approval before a gate decision. Any conflicts must be resolved in review.
